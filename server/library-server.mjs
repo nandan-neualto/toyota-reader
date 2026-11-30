@@ -19,6 +19,10 @@ import {summarizeLibrary} from '../lib/library-insights.mjs';
 
 // Public-domain books shipped in public/books/library; the reader uses the same list for guests.
 const bundledBooks = JSON.parse(readFileSync(new URL('../lib/bundled-books.json', import.meta.url), 'utf8'));
+// Books listed with a Project Gutenberg number are not in the repository: the server copies each one from an
+// official Gutenberg mirror the first time it is needed and keeps it in library storage.
+export const GUTENBERG_MIRRORS = ['https://gutenberg.pglaf.org/cache/epub', 'https://www.gutenberg.org/cache/epub'];
+const REMOTE_BOOK_LIMIT = 40 * 1024 * 1024;
 const derive = promisify(scrypt), now = () => new Date().toISOString(), gzipAsync = promisify(gzip), brotliAsync = promisify(brotliCompress);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const publicUser = row => ({ id: row.id, employeeId: row.employee_id, name: row.name, role: row.role, active: !!row.active });
@@ -134,8 +138,72 @@ export async function createLibraryServer(options = {}) {
     }
   }
   await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,481,$11) ON CONFLICT DO NOTHING`, ['toyota-way-continuous-improvement','The Toyota Way to Continuous Improvement','Jeffrey K. Liker & James K. Franz','Continuous improvement','Linking Strategy and Operational Excellence to Achieve Superior Performance','en','pdf','bundled-toyota-way','/books/toyota-way-continuous-improvement.pdf','/books/toyota-way-cover.jpg',now()]);
+  const catalogBooks = options.bundledBooks ?? bundledBooks, bundledById = new Map(catalogBooks.map(book => [book.id, book]));
+  const remoteSources = options.remoteSources ?? GUTENBERG_MIRRORS, remoteTimeout = options.remoteTimeout ?? 120000;
   // Built-in books are added once; an administrator's later edits or archiving are kept. Dated 2000, they sort after uploads.
-  for (const book of bundledBooks) await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,NULL,$11) ON CONFLICT DO NOTHING`, [book.id, book.title, book.author, book.category, book.description, book.language, book.format, book.digest, book.url, book.cover, book.addedAt]);
+  for (const book of catalogBooks) await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,NULL,$11) ON CONFLICT DO NOTHING`, [book.id, book.title, book.author, book.category, book.description, book.language, book.format, book.digest, book.url, book.cover, book.addedAt]);
+  // A built-in book taken off the list (for example for copyright reasons) is archived; reading records stay.
+  if (catalogBooks.length) { const ids = catalogBooks.map(book => book.id); await db.query(`UPDATE library_books SET active=0 WHERE source_url LIKE '/books/library/%' AND active=1 AND id NOT IN (${ids.map((_, index) => '$' + (index + 1)).join(',')})`, ids); }
+  const fetching = new Map();
+  /** Copies a Gutenberg book into library storage once; concurrent requests share one download. */
+  function cacheRemote(entry) {
+    if (fetching.has(entry.id)) return fetching.get(entry.id);
+    const job = (async () => {
+      const [row] = await db.query('SELECT byte_size FROM library_books WHERE id=$1', [entry.id]);
+      if (!row) fail(404, 'Book unavailable.');
+      if (Number(row.byte_size) > 0) return;
+      const name = entry.edition === 'text' ? `pg${entry.gutenberg}.epub` : `pg${entry.gutenberg}-images-3.epub`;
+      let lastError;
+      for (const base of remoteSources) {
+        try {
+          const response = await fetch(`${base}/${entry.gutenberg}/${name}`, { signal: AbortSignal.timeout(remoteTimeout), headers: { 'User-Agent': 'EmployeeLibrary/1.0 (one-time copy of a public-domain book)' } });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
+          if (Number(response.headers.get('content-length') || 0) > REMOTE_BOOK_LIMIT) throw new Error('Too large');
+          const bytes = Buffer.from(await response.arrayBuffer());
+          if (bytes.length > REMOTE_BOOK_LIMIT) throw new Error('Too large');
+          validateBook(bytes, 'epub');
+          const stored = await store.save(bytes, hash(bytes), 'epub');
+          const updated = await db.query('UPDATE library_books SET data=$1,file_key=$2,byte_size=$3 WHERE id=$4 AND byte_size=0 RETURNING id', [stored.data, stored.fileKey, bytes.length, entry.id]);
+          if (!updated.length) await store.discard(stored.fileKey);
+          return;
+        } catch (error) { lastError = error; }
+      }
+      throw Object.assign(new Error('This book is still being copied from Project Gutenberg, which is not responding right now. Try again in a few minutes.'), { status: 503, cause: lastError });
+    })().finally(() => fetching.delete(entry.id));
+    fetching.set(entry.id, job);
+    return job;
+  }
+  async function sendRemote(req, res, entry) {
+    await cacheRemote(entry);
+    const [stored] = await db.query('SELECT id,format,byte_size,file_key FROM library_books WHERE id=$1', [entry.id]);
+    return store.send(req, res, stored);
+  }
+  // Production copies the catalogue ahead of time, one book at a time, so most are ready before anyone opens them.
+  // A book that keeps failing is skipped for this run; opening it still tries again.
+  let prefetchTimer = null, prefetchStopped = false;
+  if (options.prefetchBooks ?? (production && process.env.LIBRARY_PREFETCH_BOOKS !== '0')) {
+    const queue = catalogBooks.filter(book => book.gutenberg), tries = new Map();
+    let index = 0, failures = 0;
+    const step = async () => {
+      if (prefetchStopped) return;
+      let delay = options.prefetchDelay ?? 3000;
+      try {
+        for (;;) {
+          if (index >= queue.length) return;
+          const [row] = await db.query('SELECT byte_size,active FROM library_books WHERE id=$1', [queue[index].id]);
+          if (row && Number(row.byte_size) === 0 && Number(row.active)) break;
+          index++;
+        }
+        await cacheRemote(queue[index]); index++; failures = 0;
+      } catch {
+        const id = queue[index]?.id, count = (tries.get(id) || 0) + 1; tries.set(id, count);
+        if (count >= 3) index++;
+        failures++; delay = Math.min(3600000, (options.prefetchDelay ?? 60000) * 2 ** Math.min(failures, 6));
+      }
+      if (!prefetchStopped) { prefetchTimer = setTimeout(() => void step(), delay); prefetchTimer.unref?.(); }
+    };
+    prefetchTimer = setTimeout(() => void step(), options.prefetchStart ?? 60000); prefetchTimer.unref?.();
+  }
   const attempts = new Map();
   const lockRow = db.kind === 'postgres' ? ' FOR UPDATE' : '';
   const parseContent = value => { try { return { ...defaultContent(), ...JSON.parse(value) }; } catch { return defaultContent(); } };
@@ -170,7 +238,18 @@ export async function createLibraryServer(options = {}) {
     if (production) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
     try {
       const url = new URL(req.url, 'http://localhost'), path = url.pathname, method = req.method;
-      if (path === '/api/health' && method === 'GET') { await db.query('SELECT 1'); return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert }); }
+      if (path === '/api/health' && method === 'GET') {
+        // How many catalogue books have been copied from Project Gutenberg so far.
+        const remote = catalogBooks.filter(book => book.gutenberg).map(book => book.id);
+        const [copied] = remote.length ? await db.query(`SELECT COUNT(*) AS total FROM library_books WHERE byte_size>0 AND id IN (${remote.map((_, index) => '$' + (index + 1)).join(',')})`, remote) : [{ total: 0 }];
+        return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert, catalogue: { copied: Number(copied.total), total: remote.length } });
+      }
+      const libraryFile = /^\/books\/library\/([\w-]+)\.epub$/.exec(path), remote = libraryFile && bundledById.get(libraryFile[1]);
+      if (remote?.gutenberg && ['GET','HEAD'].includes(method)) {
+        const [book] = await db.query('SELECT active FROM library_books WHERE id=$1', [remote.id]);
+        if (!book || !Number(book.active)) fail(404, 'Book unavailable.');
+        return await sendRemote(req, res, remote);
+      }
       if (!path.startsWith('/api/')) {
         if(frontendUrl){
           if(!['GET','HEAD'].includes(method))return send(res,405,{error:'Method unavailable.'});
@@ -247,6 +326,7 @@ export async function createLibraryServer(options = {}) {
       const file = /^\/api\/books\/([\w-]+)\/file$/.exec(path);
       if (file && (method === 'GET' || method === 'HEAD')) {
         const [book] = await db.query('SELECT id,byte_size,file_key,source_url,format FROM library_books WHERE id=$1 AND active=1',[file[1]]); if (!book) fail(404,'Book unavailable.');
+        if (bundledById.get(book.id)?.gutenberg) return await sendRemote(req,res,bundledById.get(book.id));
         if (book.source_url) return await serveFile(req,res,resolve(booksRoot,'.'+book.source_url),{type:BOOK_TYPES[book.format],privateFile:true});
         return await store.send(req,res,book);
       }
@@ -390,7 +470,7 @@ export async function createLibraryServer(options = {}) {
       fail(404,'Page unavailable.');
     }catch(error){ if(!res.headersSent)send(res,error.status||500,{error:error.status?error.message:'The library could not complete this request. Please try again.'});else res.end();if(!error.status)console.error('Library request failed:',error.message); }
   });
-  return { server, db, setup, close: async()=>{clearInterval(cleanup);await new Promise(resolve=>server.close(resolve));await db.close();} };
+  return { server, db, setup, close: async()=>{clearInterval(cleanup);prefetchStopped=true;clearTimeout(prefetchTimer);await Promise.allSettled([...fetching.values()]);await new Promise(resolve=>server.close(resolve));await db.close();} };
 }
 const types={'.html':'text/html; charset=utf-8','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.jpg':'image/jpeg','.png':'image/png','.woff2':'font/woff2','.wasm':'application/wasm','.pdf':'application/pdf','.txt':'text/plain; charset=utf-8','.webmanifest':'application/manifest+json','.ico':'image/x-icon','.webp':'image/webp','.gif':'image/gif','.jpeg':'image/jpeg'};
 // The app shell may use inline Next.js bootstrap scripts; everything else must come from this origin.

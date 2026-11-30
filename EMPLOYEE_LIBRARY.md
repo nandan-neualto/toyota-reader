@@ -115,12 +115,21 @@ EMP-002,Sudha,replace-with-another-pin,employee
 
 ## Built-in books
 
-Besides *The Toyota Way to Continuous Improvement*, the library ships with 36 public-domain classics from Project Gutenberg, chosen for their links to Toyota. They are grouped into seven collections: Manufacturing & management, Inventors & engineers, Machines & engines, Looms & weaving, Character & habits, Japanese culture, and Leadership & strategy. Titles include Henry Ford's *My Life and Work*, Taylor's *The Principles of Scientific Management*, Lillian Gilbreth's *The Psychology of Management*, and Samuel Smiles's *Self-Help*, which inspired Sakichi Toyoda.
+Besides *The Toyota Way to Continuous Improvement*, the library includes 163 public-domain books from Project Gutenberg in 16 collections:
 
-- The files are in `public/books/library`, listed in `lib/bundled-books.json`. On startup the server adds any that are missing from the catalogue. It never re-adds or overwrites one an administrator has edited or archived.
-- Guests can read them too. They are not stored on every device in advance: each book downloads when it is opened or saved offline.
-- They are dated 1 January 2000, so books uploaded by administrators always appear before them under "Recently added".
-- Sources and licence notes are in `public/licenses/public-domain-books.txt`.
+- **Toyota-related:** Manufacturing & management, Inventors & engineers, Machines & engines, Looms & weaving, Character & habits, Leadership & strategy, Writing & communication, Business & economics, Science & mathematics, and Japanese culture.
+- **Further reading:** Japanese-language books, Indian classics, Philosophy, Classic novels, Adventure & mystery, and Short stories & poetry.
+
+Titles include Ford's *My Life and Work*, Taylor's *The Principles of Scientific Management*, Smiles's *Self-Help* (which inspired Sakichi Toyoda), Faraday, Einstein, Tagore and Akutagawa.
+
+- **Copyright.** Every author, translator and editor listed died in 1965 or earlier. That makes the books public domain in India (the author's life plus 60 years) as well as in the United States. Check new additions the same way.
+- **Shipped books.** 32 books ship in `public/books/library`, with covers whose originals were plain Gutenberg patterns replaced.
+- **Copied on first use.** The other 131 are listed in `lib/bundled-books.json` with a Gutenberg number, and only their covers ship. The first time someone opens one, the server copies it unchanged from an official Project Gutenberg mirror, checks that it is a valid EPUB and keeps it in library storage (the database, or `LIBRARY_BOOKS_DIR`).
+- **Background copying.** In production the server also copies the catalogue in the background, one book at a time, starting a minute after startup and retrying failures with a growing delay. Set `LIBRARY_PREFETCH_BOOKS=0` to copy only on demand. `/api/health` reports progress as `catalogue: { copied, total }`.
+- **Catalogue updates.** On startup the server adds any built-in book missing from the catalogue. It never re-adds or overwrites one an administrator has edited or archived, and it archives any built-in book that has been taken off the list.
+- **Guests.** Guests can read the built-in books too. Books and covers load when needed rather than being stored on every device in advance.
+- **Ordering.** Built-in books are dated 1 January 2000, so books uploaded by administrators always appear before them under "Recently added".
+- **Sources.** Sources and licence notes are in `public/licenses/public-domain-books.txt`.
 
 ## Large libraries
 

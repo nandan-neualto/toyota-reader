@@ -1,7 +1,9 @@
 Built-in library books
 
 These books are in the public domain in the United States and come from Project Gutenberg (https://www.gutenberg.org).
-Each EPUB keeps its Project Gutenberg header and licence. Generated pattern covers were replaced with plain library covers; the text is unchanged.
+Every author, translator and editor listed died in 1965 or earlier, so the books are also out of copyright in India (author's life plus 60 years).
+Books shipped in public/books/library keep their Project Gutenberg header and licence; Gutenberg's generated pattern covers were replaced with plain library covers.
+Books marked "copied on first use" are downloaded unchanged from a Project Gutenberg mirror by the library server and kept in library storage.
 
 My Life and Work - Henry Ford with Samuel Crowther
   https://www.gutenberg.org/ebooks/7213
@@ -17,14 +19,8 @@ Psychology and Industrial Efficiency - Hugo Münsterberg
   https://www.gutenberg.org/ebooks/15154
 Industrial Progress and Human Economics - James Hartness
   https://www.gutenberg.org/ebooks/11090
-The Psychology of Management - Lillian M. Gilbreth
-  https://www.gutenberg.org/ebooks/16256
-Fatigue Study - Frank B. Gilbreth and Lillian M. Gilbreth
-  https://www.gutenberg.org/ebooks/67908
 James Watt - Andrew Carnegie
   https://www.gutenberg.org/ebooks/26131
-Henry Ford’s Own Story - Rose Wilder Lane
-  https://www.gutenberg.org/ebooks/46121
 The Locomotive - Samuel Smiles
   https://www.gutenberg.org/ebooks/27710
 Industrial Biography - Samuel Smiles
@@ -37,8 +33,6 @@ Gas and Oil Engines, Simply Explained - Walter C. Runciman
   https://www.gutenberg.org/ebooks/27286
 Motor-Car Principles - Roger B. Whitman
   https://www.gutenberg.org/ebooks/70194
-Turning and Boring - Franklin D. Jones
-  https://www.gutenberg.org/ebooks/34030
 Steam, Steel and Electricity - James W. Steele
   https://www.gutenberg.org/ebooks/7886
 Hand-Loom Weaving - Mattie Phipps Todd
@@ -75,3 +69,265 @@ The Art of War - Sun Tzu, translated by Lionel Giles
   https://www.gutenberg.org/ebooks/132
 The Art of Public Speaking - J. Berg Esenwein and Dale Carnegie
   https://www.gutenberg.org/ebooks/16317
+The History of the Standard Oil Company - Ida M. Tarbell (copied on first use)
+  https://www.gutenberg.org/ebooks/60692
+The Art of Money Getting - P. T. Barnum (copied on first use)
+  https://www.gutenberg.org/ebooks/8581
+Up from Slavery - Booker T. Washington (copied on first use)
+  https://www.gutenberg.org/ebooks/2376
+The Theory of the Leisure Class - Thorstein Veblen (copied on first use)
+  https://www.gutenberg.org/ebooks/833
+How to Live on 24 Hours a Day - Arnold Bennett (copied on first use)
+  https://www.gutenberg.org/ebooks/2274
+The Human Machine - Arnold Bennett (copied on first use)
+  https://www.gutenberg.org/ebooks/12811
+Thrift - Samuel Smiles (copied on first use)
+  https://www.gutenberg.org/ebooks/14418
+The Elements of Style - William Strunk (copied on first use)
+  https://www.gutenberg.org/ebooks/37134
+Relativity - Albert Einstein, translated by Robert W. Lawson (copied on first use)
+  https://www.gutenberg.org/ebooks/30155
+The Chemical History of a Candle - Michael Faraday (copied on first use)
+  https://www.gutenberg.org/ebooks/14474
+On the Origin of Species - Charles Darwin (copied on first use)
+  https://www.gutenberg.org/ebooks/1228
+The Voyage of the Beagle - Charles Darwin (copied on first use)
+  https://www.gutenberg.org/ebooks/944
+Calculus Made Easy - Silvanus P. Thompson (copied on first use)
+  https://www.gutenberg.org/ebooks/33283
+Flatland - Edwin A. Abbott (copied on first use)
+  https://www.gutenberg.org/ebooks/97
+Opticks - Isaac Newton (copied on first use)
+  https://www.gutenberg.org/ebooks/33504
+A Short History of the World - H. G. Wells (copied on first use)
+  https://www.gutenberg.org/ebooks/35461
+Heroes of the Telegraph - John Munro (copied on first use)
+  https://www.gutenberg.org/ebooks/979
+The Republic - Plato, translated by Benjamin Jowett (copied on first use)
+  https://www.gutenberg.org/ebooks/150
+Apology - Plato, translated by Benjamin Jowett (copied on first use)
+  https://www.gutenberg.org/ebooks/1656
+The Analects of Confucius - Confucius, translated by James Legge (copied on first use)
+  https://www.gutenberg.org/ebooks/3330
+The Tao Teh King - Laozi, translated by James Legge (copied on first use)
+  https://www.gutenberg.org/ebooks/216
+The Enchiridion - Epictetus, translated by Thomas Wentworth Higginson (copied on first use)
+  https://www.gutenberg.org/ebooks/45109
+The Golden Sayings of Epictetus - Epictetus, translated by Hastings Crossley (copied on first use)
+  https://www.gutenberg.org/ebooks/871
+Essays: First Series - Ralph Waldo Emerson (copied on first use)
+  https://www.gutenberg.org/ebooks/2944
+Walden - Henry David Thoreau (copied on first use)
+  https://www.gutenberg.org/ebooks/205
+The Prince - Niccolò Machiavelli, translated by W. K. Marriott (copied on first use)
+  https://www.gutenberg.org/ebooks/1232
+Utopia - Thomas More (copied on first use)
+  https://www.gutenberg.org/ebooks/2130
+On Liberty - John Stuart Mill (copied on first use)
+  https://www.gutenberg.org/ebooks/34901
+Pragmatism - William James (copied on first use)
+  https://www.gutenberg.org/ebooks/5116
+Beyond Good and Evil - Friedrich Nietzsche, translated by Helen Zimmern (copied on first use)
+  https://www.gutenberg.org/ebooks/4363
+Thus Spake Zarathustra - Friedrich Nietzsche, translated by Thomas Common (copied on first use)
+  https://www.gutenberg.org/ebooks/1998
+Gitanjali - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/7164
+Sadhana - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/6842
+The Gardener - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/6686
+The Home and the World - Rabindranath Tagore, translated by Surendranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/7166
+The Crescent Moon - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/6520
+Nationalism - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/40766
+Stories from Tagore - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/33525
+The Maha-bharata - Condensed into English verse by Romesh Chunder Dutt (copied on first use)
+  https://www.gutenberg.org/ebooks/19630
+Indian Home Rule - Mahatma Gandhi (copied on first use)
+  https://www.gutenberg.org/ebooks/40461
+The Golden Threshold - Sarojini Naidu (copied on first use)
+  https://www.gutenberg.org/ebooks/680
+Kwaidan - Lafcadio Hearn (copied on first use)
+  https://www.gutenberg.org/ebooks/1210
+In Ghostly Japan - Lafcadio Hearn (copied on first use)
+  https://www.gutenberg.org/ebooks/8128
+Glimpses of Unfamiliar Japan: Second Series - Lafcadio Hearn (copied on first use)
+  https://www.gutenberg.org/ebooks/8133
+Japanese Fairy Tales - Yei Theodora Ozaki (copied on first use)
+  https://www.gutenberg.org/ebooks/4018
+Pride and Prejudice - Jane Austen (copied on first use)
+  https://www.gutenberg.org/ebooks/1342
+Emma - Jane Austen (copied on first use)
+  https://www.gutenberg.org/ebooks/158
+Great Expectations - Charles Dickens (copied on first use)
+  https://www.gutenberg.org/ebooks/1400
+A Tale of Two Cities - Charles Dickens (copied on first use)
+  https://www.gutenberg.org/ebooks/98
+A Christmas Carol - Charles Dickens (copied on first use)
+  https://www.gutenberg.org/ebooks/46
+Jane Eyre - Charlotte Brontë (copied on first use)
+  https://www.gutenberg.org/ebooks/1260
+Wuthering Heights - Emily Brontë (copied on first use)
+  https://www.gutenberg.org/ebooks/768
+Moby Dick - Herman Melville (copied on first use)
+  https://www.gutenberg.org/ebooks/2489
+The Adventures of Tom Sawyer - Mark Twain (copied on first use)
+  https://www.gutenberg.org/ebooks/74
+Adventures of Huckleberry Finn - Mark Twain (copied on first use)
+  https://www.gutenberg.org/ebooks/76
+Frankenstein - Mary Shelley (copied on first use)
+  https://www.gutenberg.org/ebooks/84
+Dracula - Bram Stoker (copied on first use)
+  https://www.gutenberg.org/ebooks/345
+The Picture of Dorian Gray - Oscar Wilde (copied on first use)
+  https://www.gutenberg.org/ebooks/174
+Anna Karenina - Leo Tolstoy, translated by Constance Garnett (copied on first use)
+  https://www.gutenberg.org/ebooks/1399
+War and Peace - Leo Tolstoy, translated by Louise and Aylmer Maude (copied on first use)
+  https://www.gutenberg.org/ebooks/2600
+Crime and Punishment - Fyodor Dostoevsky, translated by Constance Garnett (copied on first use)
+  https://www.gutenberg.org/ebooks/2554
+The Brothers Karamazov - Fyodor Dostoevsky, translated by Constance Garnett (copied on first use)
+  https://www.gutenberg.org/ebooks/28054
+Don Quixote - Miguel de Cervantes, translated by John Ormsby (copied on first use)
+  https://www.gutenberg.org/ebooks/996
+The Great Gatsby - F. Scott Fitzgerald (copied on first use)
+  https://www.gutenberg.org/ebooks/64317
+Middlemarch - George Eliot (copied on first use)
+  https://www.gutenberg.org/ebooks/145
+Little Women - Louisa May Alcott (copied on first use)
+  https://www.gutenberg.org/ebooks/514
+The Scarlet Letter - Nathaniel Hawthorne (copied on first use)
+  https://www.gutenberg.org/ebooks/33
+Gulliver's Travels - Jonathan Swift (copied on first use)
+  https://www.gutenberg.org/ebooks/829
+Anne of Green Gables - L. M. Montgomery (copied on first use)
+  https://www.gutenberg.org/ebooks/45
+The Secret Garden - Frances Hodgson Burnett (copied on first use)
+  https://www.gutenberg.org/ebooks/113
+Kim - Rudyard Kipling (copied on first use)
+  https://www.gutenberg.org/ebooks/2226
+The Jungle Book - Rudyard Kipling (copied on first use)
+  https://www.gutenberg.org/ebooks/236
+Les Misérables - Victor Hugo, translated by Isabel Florence Hapgood (copied on first use)
+  https://www.gutenberg.org/ebooks/135
+The Adventures of Sherlock Holmes - Arthur Conan Doyle (copied on first use)
+  https://www.gutenberg.org/ebooks/1661
+The Hound of the Baskervilles - Arthur Conan Doyle (copied on first use)
+  https://www.gutenberg.org/ebooks/2852
+A Study in Scarlet - Arthur Conan Doyle (copied on first use)
+  https://www.gutenberg.org/ebooks/244
+Twenty Thousand Leagues under the Sea - Jules Verne (copied on first use)
+  https://www.gutenberg.org/ebooks/164
+Around the World in Eighty Days - Jules Verne, translated by George M. Towle (copied on first use)
+  https://www.gutenberg.org/ebooks/103
+A Journey to the Centre of the Earth - Jules Verne (copied on first use)
+  https://www.gutenberg.org/ebooks/18857
+The Mysterious Island - Jules Verne, translated by Agnes Kinloch Kingston (copied on first use)
+  https://www.gutenberg.org/ebooks/1268
+The Time Machine - H. G. Wells (copied on first use)
+  https://www.gutenberg.org/ebooks/35
+The War of the Worlds - H. G. Wells (copied on first use)
+  https://www.gutenberg.org/ebooks/36
+The Invisible Man - H. G. Wells (copied on first use)
+  https://www.gutenberg.org/ebooks/5230
+Treasure Island - Robert Louis Stevenson (copied on first use)
+  https://www.gutenberg.org/ebooks/120
+The Strange Case of Dr Jekyll and Mr Hyde - Robert Louis Stevenson (copied on first use)
+  https://www.gutenberg.org/ebooks/42
+The Count of Monte Cristo - Alexandre Dumas and Auguste Maquet (copied on first use)
+  https://www.gutenberg.org/ebooks/1184
+The Three Musketeers - Alexandre Dumas and Auguste Maquet (copied on first use)
+  https://www.gutenberg.org/ebooks/1257
+The Call of the Wild - Jack London (copied on first use)
+  https://www.gutenberg.org/ebooks/215
+The Thirty-Nine Steps - John Buchan (copied on first use)
+  https://www.gutenberg.org/ebooks/558
+The Scarlet Pimpernel - Baroness Orczy (copied on first use)
+  https://www.gutenberg.org/ebooks/60
+King Solomon's Mines - H. Rider Haggard (copied on first use)
+  https://www.gutenberg.org/ebooks/2166
+The Moonstone - Wilkie Collins (copied on first use)
+  https://www.gutenberg.org/ebooks/155
+Grimms' Fairy Tales - Jacob Grimm and Wilhelm Grimm (copied on first use)
+  https://www.gutenberg.org/ebooks/2591
+The Arabian Nights - Andrew Lang (copied on first use)
+  https://www.gutenberg.org/ebooks/128
+The Gift of the Magi - O. Henry (copied on first use)
+  https://www.gutenberg.org/ebooks/7256
+The Lady with the Dog and Other Stories - Anton Chekhov, translated by Constance Garnett (copied on first use)
+  https://www.gutenberg.org/ebooks/13415
+Leaves of Grass - Walt Whitman (copied on first use)
+  https://www.gutenberg.org/ebooks/1322
+Hamlet - William Shakespeare (copied on first use)
+  https://www.gutenberg.org/ebooks/1122
+Macbeth - William Shakespeare (copied on first use)
+  https://www.gutenberg.org/ebooks/1533
+Romeo and Juliet - William Shakespeare (copied on first use)
+  https://www.gutenberg.org/ebooks/1112
+The Odyssey - Homer, translated by Samuel Butler (copied on first use)
+  https://www.gutenberg.org/ebooks/1727
+The Iliad - Homer, translated by Samuel Butler (copied on first use)
+  https://www.gutenberg.org/ebooks/2199
+The Divine Comedy: Hell - Dante Alighieri, translated by Charles Eliot Norton (copied on first use)
+  https://www.gutenberg.org/ebooks/1995
+Autobiography of Andrew Carnegie - Andrew Carnegie (copied on first use)
+  https://www.gutenberg.org/ebooks/17976
+Discourses on a Sober and Temperate Life - Luigi Cornaro (copied on first use)
+  https://www.gutenberg.org/ebooks/30660
+On the Various Forces of Nature - Michael Faraday (copied on first use)
+  https://www.gutenberg.org/ebooks/52293
+Edison: His Life and Inventions - Frank Lewis Dyer and Thomas Commerford Martin (copied on first use)
+  https://www.gutenberg.org/ebooks/820
+Experiments with Alternate Currents - Nikola Tesla (copied on first use)
+  https://www.gutenberg.org/ebooks/13476
+The Life of Thomas Telford - Samuel Smiles (copied on first use)
+  https://www.gutenberg.org/ebooks/939
+Lives of Boulton and Watt - Samuel Smiles (copied on first use)
+  https://www.gutenberg.org/ebooks/52069
+The Song Celestial (Bhagavad Gita) - Translated by Sir Edwin Arnold (copied on first use)
+  https://www.gutenberg.org/ebooks/2388
+Hindu Literature - Translated by Edwin Arnold, Ralph Griffith, Monier Monier-Williams and Toru Dutt (copied on first use)
+  https://www.gutenberg.org/ebooks/13268
+Translations of Shakuntala and Other Works - Kalidasa, translated by Arthur W. Ryder (copied on first use)
+  https://www.gutenberg.org/ebooks/16659
+Jnana Yoga, Part II - Swami Vivekananda (copied on first use)
+  https://www.gutenberg.org/ebooks/72368
+The Hungry Stones, and Other Stories - Rabindranath Tagore (copied on first use)
+  https://www.gutenberg.org/ebooks/2518
+Politics - Aristotle, translated by William Ellis (copied on first use)
+  https://www.gutenberg.org/ebooks/6762
+Seneca's Morals - Seneca, translated by Sir Roger L'Estrange (copied on first use)
+  https://www.gutenberg.org/ebooks/56075
+Three Hundred Aesop's Fables - Aesop, translated by George Fyler Townsend (copied on first use)
+  https://www.gutenberg.org/ebooks/21
+Japanese Literature - Edited by Epiphanius Wilson (copied on first use)
+  https://www.gutenberg.org/ebooks/19264
+Warriors of Old Japan, and Other Stories - Yei Theodora Ozaki (copied on first use)
+  https://www.gutenberg.org/ebooks/41437
+羅生門 - 芥川龍之介 (Ryūnosuke Akutagawa) (copied on first use)
+  https://www.gutenberg.org/ebooks/1982
+刺青 - 谷崎潤一郎 (Jun'ichirō Tanizaki) (copied on first use)
+  https://www.gutenberg.org/ebooks/31617
+羹 - 谷崎潤一郎 (Jun'ichirō Tanizaki) (copied on first use)
+  https://www.gutenberg.org/ebooks/36459
+腕くらべ - 永井荷風 (Nagai Kafū) (copied on first use)
+  https://www.gutenberg.org/ebooks/34636
+あめりか物語 - 永井荷風 (Nagai Kafū) (copied on first use)
+  https://www.gutenberg.org/ebooks/35327
+何處へ - 正宗白鳥 (Masamune Hakuchō) (copied on first use)
+  https://www.gutenberg.org/ebooks/32941
+殉情詩集 - 佐藤春夫 (Satō Haruo) (copied on first use)
+  https://www.gutenberg.org/ebooks/38697
+血笑記 - アンドレーエフ作、二葉亭四迷訳 (Leonid Andreyev, translated by Futabatei Shimei) (copied on first use)
+  https://www.gutenberg.org/ebooks/34013
+Robinson Crusoe - Daniel Defoe (copied on first use)
+  https://www.gutenberg.org/ebooks/521
+Heart of Darkness - Joseph Conrad (copied on first use)
+  https://www.gutenberg.org/ebooks/219
+The Lost World - Arthur Conan Doyle (copied on first use)
+  https://www.gutenberg.org/ebooks/139
