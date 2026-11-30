@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {bundledBook,bundledBooks,type BookEntry} from "@/lib/catalog";
+import {featuredBook,type BookEntry} from "@/lib/catalog";
 import {api,ApiError,bindEmployee,emptyRecord,readProfile,writeProfile,catalogCache,cachedFile,storeFile,type Employee,type ProfileStore,type ReadingRecord} from "@/lib/employee-library";
 
 import {trackReadingLocation,type ReadingLocation} from "@/lib/reading-progress.mjs";
@@ -9,7 +9,7 @@ import type {LibraryContent} from "@/lib/library-content.mjs";
 
 export function useEmployeeLibrary(){
  const [user,setUser]=useState<Employee|null>(null),[checking,setChecking]=useState(true),[guest,setGuest]=useState(false);
- const [books,setBooks]=useState<BookEntry[]>(bundledBooks),[records,setRecords]=useState<ProfileStore["records"]>({});
+ const [books,setBooks]=useState<BookEntry[]>([featuredBook]),[records,setRecords]=useState<ProfileStore["records"]>({});
  const [historyBooks,setHistoryBooks]=useState<BookEntry[]>([]),[content,setContent]=useState<LibraryContent|null>(null);
  const saveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [pendingCount,setPendingCount]=useState(0),[syncing,setSyncing]=useState(false),[message,setMessage]=useState("");
@@ -67,7 +67,7 @@ export function useEmployeeLibrary(){
    store.current.records=merged;store.current.books=profile.books||catalog.books.filter(book=>!!merged[book.id]);setConflicts({...conflictRef.current});persist();void flush();
   }catch(error){
    if(epoch!==generation.current)return;
-   try{setBooks(catalogCache(employee.id));}catch{setBooks(bundledBooks);}
+   try{setBooks(catalogCache(employee.id));}catch{setBooks([featuredBook]);}
    setMessage(error instanceof ApiError?error.message:"The library is offline. Downloaded books and local progress remain available.");
   }
  },[publish,persist,flush,loadContent]);
@@ -86,7 +86,7 @@ export function useEmployeeLibrary(){
   if(Object.keys(store.current.pending).length&&before!==Object.values(store.current.pending).map(p=>p.mutationId).join(','))await flush();
   const memoryOnly=!!person.current&&!storageWorks.current&&!!Object.keys(store.current.pending).length;
   if(memoryOnly)volatileProfiles.current[person.current!.id]=store.current;
-  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks(bundledBooks);setContent(null);setMessage("");
+  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks([featuredBook]);setContent(null);setMessage("");
   if(signoutId)channelRef.current?.postMessage({type:"sign-out",id:signoutId});
   try{localStorage.setItem("toyota-library-signed-out",signoutId||"1");}catch{}
   try{await api("/api/logout",{method:"POST",body:"{}",signal:AbortSignal.timeout(8000),headers:signoutId?{"X-Library-User":signoutId}:{}});localStorage.removeItem("toyota-library-signed-out");if(memoryOnly)setMessage("Some changes are only in this tab. Keep it open and sign in again when online to sync them.");}catch{setMessage(memoryOnly?"Some changes are only in this tab. Keep it open and sign in again when online to sync them.":"You are signed out on this screen. Reconnect so the server can finish ending your session.");}finally{bindEmployee(null);closingNow.current=false;setClosing(false);setChecking(false);}
@@ -123,16 +123,18 @@ export function useEmployeeLibrary(){
  },[persist,loadContent]);
  const loadBook=useCallback(async(book:BookEntry)=>{
   if(book.file)return book;
-  const id=person.current?.id;
-  // Bundled books are public files: the PDF streams directly, and guests can open the EPUBs too.
-  const bundled=bundledBook(book.id);
-  if(bundled?.format==="pdf")return {...book,url:bundled.url};
-  if(!bundled&&!id)return book;
+  // The bundled PDF has a service-worker copy and streams directly.
+  if(book.id===featuredBook.id)return {...book,url:featuredBook.url};
+  const id=person.current?.id,publicFile=!!book.url?.startsWith("/books/");
+  // Guests open built-in books by their public address; PDFs stream, EPUBs are read whole.
+  if(!id&&(!publicFile||book.format==="pdf"))return book;
   let file:File|undefined;if(id)try{file=await cachedFile(id,book.id);}catch{}
-  if(!file){const response=bundled?await fetch(bundled.url!):await fetch(book.url!,{credentials:"same-origin",cache:"no-store",headers:{"X-Library-User":id!}});if(!response.ok)throw new Error("This book is unavailable. Reconnect or ask the library administrator.");file=new File([await response.blob()],book.title+"."+book.format,{type:book.format==="pdf"?"application/pdf":"application/epub+zip"});}
+  if(!file){const response=publicFile?await fetch(book.url!):await fetch(book.url!,{credentials:"same-origin",cache:"no-store",headers:{"X-Library-User":id!}});if(!response.ok){let reason="";try{reason=((await response.json()) as {error?:string}).error||"";}catch{}throw new Error(response.status===503&&reason?reason:"This book is unavailable. Reconnect or ask the library administrator.");}file=new File([await response.blob()],book.title+"."+book.format,{type:book.format==="pdf"?"application/pdf":"application/epub+zip"});}
   return {...book,file};
  },[]);
  const download=useCallback(async(book:BookEntry)=>{if(!person.current)return;const id=person.current.id,entry=await loadBook(book);let file=entry.file;if(!file){const response=await fetch(entry.url!);if(!response.ok)throw new Error("The book could not be downloaded.");file=new File([await response.blob()],book.title+"."+book.format);}if(person.current?.id!==id)throw new Error("Your account changed before the download finished. Try again after signing in.");await storeFile(id,book.id,file);},[loadBook]);
- return {user,checking,closing,guest,setGuest,content,setContent,books,historyBooks,records,pendingCount,syncing,deviceSaved,message,conflicts,login,logout,update,recordLocation,recordReadingTime,flush,refresh,resolveConflict,loadBook,download};
+ // Guests browse the built-in books listed by the server; offline, they still have The Toyota Way.
+ const startGuest=useCallback(async()=>{setGuest(true);try{const result=await api<{books:BookEntry[]}>("/api/library/built-in");if(!person.current)setBooks(result.books);}catch{}},[]);
+ return {user,checking,closing,guest,setGuest,startGuest,content,setContent,books,historyBooks,records,pendingCount,syncing,deviceSaved,message,conflicts,login,logout,update,recordLocation,recordReadingTime,flush,refresh,resolveConflict,loadBook,download};
 }
 export type EmployeeLibrary=ReturnType<typeof useEmployeeLibrary>;

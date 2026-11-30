@@ -16,7 +16,7 @@ export default function EmployeeReader(){
    <form onSubmit={login}><label htmlFor="employee-id">Employee ID</label><input id="employee-id" autoComplete="username" value={id} onChange={e=>setId(e.target.value)} maxLength={40} required disabled={busy}/><label htmlFor="employee-pin">PIN or passphrase</label><input id="employee-pin" type="password" autoComplete="current-password" value={pin} onChange={e=>setPin(e.target.value)} maxLength={128} required disabled={busy}/>
     {(error||library.message)&&<p className="library-alert" role="alert">{error||library.message}</p>}<button className="primary-button" disabled={busy}>{busy?<LoaderCircle className="reader-spinner" size={18}/>:<>Sign in<ArrowRight size={18}/></>}</button></form>
    <p className="sign-in-help">Forgot your PIN? Ask your library administrator.</p>
-   <button className="guest-button" onClick={()=>library.setGuest(true)} disabled={busy}>Continue as a guest<ArrowRight size={17}/></button>
+   <button className="guest-button" onClick={()=>void library.startGuest()} disabled={busy}>Continue as a guest<ArrowRight size={17}/></button>
   </section></main>
  </div>;
 }

@@ -60,7 +60,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
  const employeePageKey=JSON.stringify([employeeQuery,employeeRole,employeeStatus,employeePageSize,filteredEmployees.map(employee=>employee.id)]);
  const bookPage=paginateRecords(filteredBooks,bookPagination.key===bookPageKey?bookPagination.page:1,bookPageSize);
  const employeePage=paginateRecords(filteredEmployees,employeePagination.key===employeePageKey?employeePagination.page:1,employeePageSize);
- const missingCovers=useMemo(()=>books.filter(book=>!book.cover&&book.active!==false),[books]);
+ const missingCovers=useMemo(()=>books.filter(book=>!book.cover&&book.active!==false&&!book.builtIn),[books]);
  const collections=useMemo(()=>[...new Set(books.map(book=>book.category||""))].filter(Boolean).sort((a,b)=>a.localeCompare(b)),[books]);
  const languages=useMemo(()=>[...new Set([...Object.keys(languageNames),...books.map(book=>book.language)])].filter(Boolean).sort(),[books]);
  const visibleIds=bookPage.items.map(book=>book.id);

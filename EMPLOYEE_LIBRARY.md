@@ -115,21 +115,25 @@ EMP-002,Sudha,replace-with-another-pin,employee
 
 ## Built-in books
 
-Besides *The Toyota Way to Continuous Improvement*, the library includes 163 public-domain books from Project Gutenberg in 16 collections:
+Besides *The Toyota Way to Continuous Improvement*, the library includes 2,657 public-domain books from Project Gutenberg.
 
-- **Toyota-related:** Manufacturing & management, Inventors & engineers, Machines & engines, Looms & weaving, Character & habits, Leadership & strategy, Writing & communication, Business & economics, Science & mathematics, and Japanese culture.
-- **Further reading:** Japanese-language books, Indian classics, Philosophy, Classic novels, Adventure & mystery, and Short stories & poetry.
-
-Titles include Ford's *My Life and Work*, Taylor's *The Principles of Scientific Management*, Smiles's *Self-Help* (which inspired Sakichi Toyoda), Faraday, Einstein, Tagore and Akutagawa.
-
-- **Copyright.** Every author, translator and editor listed died in 1965 or earlier. That makes the books public domain in India (the author's life plus 60 years) as well as in the United States. Check new additions the same way.
-- **Shipped books.** 32 books ship in `public/books/library`, with covers whose originals were plain Gutenberg patterns replaced.
-- **Copied on first use.** The other 131 are listed in `lib/bundled-books.json` with a Gutenberg number, and only their covers ship. The first time someone opens one, the server copies it unchanged from an official Project Gutenberg mirror, checks that it is a valid EPUB and keeps it in library storage (the database, or `LIBRARY_BOOKS_DIR`).
-- **Background copying.** In production the server also copies the catalogue in the background, one book at a time, starting a minute after startup and retrying failures with a growing delay. Set `LIBRARY_PREFETCH_BOOKS=0` to copy only on demand. `/api/health` reports progress as `catalogue: { copied, total }`.
-- **Catalogue updates.** On startup the server adds any built-in book missing from the catalogue. It never re-adds or overwrites one an administrator has edited or archived, and it archives any built-in book that has been taken off the list.
-- **Guests.** Guests can read the built-in books too. Books and covers load when needed rather than being stored on every device in advance.
-- **Ordering.** Built-in books are dated 1 January 2000, so books uploaded by administrators always appear before them under "Recently added".
-- **Sources.** Sources and licence notes are in `public/licenses/public-domain-books.txt`.
+- **Curated (163).** Chosen for their links to Toyota and for employees in India and Japan: manufacturing and management, inventors and engineers, machines and engines, looms and weaving, character and habits, leadership, writing, business, science, Japanese culture, Japanese-language originals, Indian classics, philosophy, classic novels, adventure and mystery, and short stories and poetry. Each has a written description and a designed cover image.
+- **Wider catalogue (2,494).** Selected from Gutenberg's most-downloaded books (archived "Top 1000" lists from 2023 and 2024), its curated shelves (Harvard Classics, Best Books Ever, Nobel laureates, Classics of Literature), and its engineering, business, economics, mathematics, physics, chemistry and language shelves. They are sorted into collections such as Engineering & technology, History & politics, Biographies & memoirs, Science fiction & fantasy, Children & young readers, and Myths & folklore. Descriptions come from Gutenberg's subject headings, and covers are drawn by the app in the same style as the designed ones.
+- **Left out.** The selection leaves out:
+  - magazine issues and split volumes
+  - reports and reference works
+  - medical, religious and occult titles
+  - duplicate editions
+  - titles with offensive language
+- **Copyright.** Every author, translator and editor listed died in 1965 or earlier, which makes the books public domain in India (the author's life plus 60 years) as well as in the United States. Where an illustrator's dates are unknown or later, the text-only edition is used. Translations whose translators are not credited are left out. Check new additions the same way.
+- **Shipped books.** 32 books ship in `public/books/library`; the rest are listed in `lib/bundled-books.json` with a Gutenberg number.
+- **First open.** The first time someone opens a listed book, the server copies it unchanged from an official Project Gutenberg mirror, checks that it is a valid EPUB, and keeps it in library storage (the database, or `LIBRARY_BOOKS_DIR`). The illustrated edition is used when it is 3 MB or less, otherwise the text-only one.
+- **Storage limit.** Copies are kept until they total `LIBRARY_CATALOGUE_CACHE_MB` (default 600 MB). After that, books are passed through from the mirror without being kept. Catalogue copies do not count against the upload storage budget.
+- **Background copying.** In production, the curated books are copied in the background one at a time, starting a minute after startup and retrying failures with a growing delay. The wider catalogue is copied only when opened. Set `LIBRARY_PREFETCH_BOOKS=0` to turn background copying off. `/api/health` reports `catalogue: { copied, total, curated, storedMb }`.
+- **Catalogue updates.** On startup the server adds any built-in book missing from the catalogue, 100 at a time. It never re-adds or overwrites one an administrator has edited or archived, and it archives any built-in book taken off the list.
+- **Guests.** Guests browse the built-in books from `/api/library/built-in`, so the list is not part of the app download. Books and covers load when needed rather than being stored on every device in advance.
+- **Ordering.** Curated books are dated 1 January 2000 and the wider catalogue 1 January 1999. Under "Recently added", uploads come first, then *The Toyota Way* and the curated books, then the rest.
+- **Sources.** Sources and licence notes for the curated books are in `public/licenses/public-domain-books.txt`. Every entry in `lib/bundled-books.json` links to its Gutenberg page.
 
 ## Large libraries
 

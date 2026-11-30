@@ -13,15 +13,20 @@ const publicFile = url => new URL('../public' + url, import.meta.url);
 const shipped = bundled.filter(book => !book.gutenberg), remote = bundled.filter(book => book.gutenberg);
 
 test('bundled public-domain books', async t => {
-  await t.test('every listed book has a cover and either a shipped file or a Gutenberg source', () => {
-    assert.ok(bundled.length >= 150);
+  await t.test('every listed book has either a shipped file or a Gutenberg source; curated ones have covers', () => {
+    assert.ok(bundled.length >= 2000);
+    assert.ok(bundled.filter(book => !book.onDemand).length >= 150);
     assert.equal(new Set(bundled.map(book => book.id)).size, bundled.length);
     assert.equal(new Set(bundled.map(book => book.digest)).size, bundled.length);
+    assert.equal(new Set(bundled.filter(book => book.gutenberg).map(book => book.gutenberg)).size, bundled.filter(book => book.gutenberg).length, 'each Gutenberg book is listed once');
     for (const book of bundled) {
       assert.match(book.id, /^[a-z0-9-]+$/);
       assert.ok(['epub', 'pdf'].includes(book.format), `${book.id} format`);
+      assert.ok(['en', 'ja'].includes(book.language), `${book.id} language`);
       assert.equal(book.url, `/books/library/${book.id}.${book.format}`);
-      for (const field of ['title', 'author', 'category', 'description', 'language']) assert.ok(book[field], `${book.id} has a ${field}`);
+      for (const field of ['title', 'author', 'category', 'language']) assert.ok(book[field], `${book.id} has a ${field}`);
+      if (book.onDemand) { assert.equal(book.cover, undefined, `${book.id} uses a drawn cover`); continue; }
+      assert.ok(book.description, `${book.id} has a description`);
       const cover = readFileSync(publicFile(book.cover));
       assert.deepEqual([...cover.subarray(0, 3)], [0xff, 0xd8, 0xff], `${book.id} cover is a JPEG`);
     }
@@ -34,7 +39,7 @@ test('bundled public-domain books', async t => {
     }
     for (const book of remote) {
       assert.ok(Number.isInteger(book.gutenberg) && book.gutenberg > 0, `${book.id} Gutenberg number`);
-      assert.ok(['images-3', 'text'].includes(book.edition), `${book.id} edition`);
+      assert.ok(['images-3', 'text', 'auto'].includes(book.edition), `${book.id} edition`);
       assert.equal(book.format, 'epub');
       assert.equal(existsSync(publicFile(book.url)), false, `${book.id} is copied on first use, not shipped`);
     }
@@ -103,7 +108,7 @@ test('bundled public-domain books', async t => {
     await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
     const base = 'http://127.0.0.1:' + app.server.address().port;
     try {
-      assert.deepEqual((await (await fetch(base + '/api/health')).json()).catalogue, { copied: 0, total: 4 });
+      assert.deepEqual((await (await fetch(base + '/api/health')).json()).catalogue, { copied: 0, total: 4, curated: 4, storedMb: 0 });
       // Guests open built-in books by their public address, without signing in. Two readers at once share one download.
       const [a, b] = await Promise.all([fetch(base + '/books/library/remote-one.epub'), fetch(base + '/books/library/remote-one.epub')]);
       assert.equal(a.status, 200); assert.equal(b.status, 200);
@@ -124,7 +129,8 @@ test('bundled public-domain books', async t => {
       assert.match((await broken.json()).error, /Project Gutenberg/);
       assert.equal((await fetch(base + '/books/library/remote-missing.epub')).status, 503);
       assert.equal((await fetch(base + '/books/library/not-listed.epub')).status, 404);
-      assert.deepEqual((await (await fetch(base + '/api/health')).json()).catalogue, { copied: 2, total: 4 });
+      const health = (await (await fetch(base + '/api/health')).json()).catalogue;
+      assert.equal(health.copied, 2); assert.equal(health.total, 4);
       // Signed-in readers get the same copy through the book file address; archived books are unavailable.
       const cookie = (await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ employeeId: 'REMOTE-ADMIN', pin: 'remote-admin-passphrase' }) })).headers.get('set-cookie').split(';')[0];
       assert.equal((await fetch(base + '/api/books/remote-text/file', { headers: { cookie } })).status, 200);
@@ -143,14 +149,60 @@ test('bundled public-domain books', async t => {
     const epub = sampleEpub();
     const mirror = createServer((req, res) => { res.writeHead(200); res.end(epub); });
     await new Promise(resolve => mirror.listen(0, '127.0.0.1', resolve));
-    const list = [1, 2, 3].map(n => ({ id: `warm-${n}`, title: `Warm ${n}`, author: 'Test', format: 'epub', language: 'en', category: 'Tests', description: 'Test book', url: `/books/library/warm-${n}.epub`, cover: '/books/library/none.jpg', digest: `gutenberg-${n}`, addedAt: '2000-01-01T00:00:00.000Z', gutenberg: n, edition: 'text' }));
+    // Curated books are copied ahead; the wider catalogue waits until someone opens a book.
+    const list = [1, 2, 3, 4, 5].map(n => ({ id: `warm-${n}`, title: `Warm ${n}`, author: 'Test', format: 'epub', language: 'en', category: 'Tests', description: 'Test book', url: `/books/library/warm-${n}.epub`, digest: `gutenberg-${n}`, addedAt: '2000-01-01T00:00:00.000Z', gutenberg: n, edition: 'text', ...(n > 3 ? { onDemand: true } : {}) }));
     const directory = mkdtempSync(join(tmpdir(), 'toyota-prefetch-test-'));
     const app = await createLibraryServer({ sqlitePath: join(directory, 'library.sqlite'), adminId: 'WARM-ADMIN', adminPin: 'warm-admin-passphrase', production: false, ebookConvert: false, bundledBooks: list, remoteSources: ['http://127.0.0.1:' + mirror.address().port], prefetchBooks: true, prefetchStart: 10, prefetchDelay: 10 });
     try {
       const deadline = Date.now() + 5000;
       let copied = 0;
       while (Date.now() < deadline && copied < 3) { await new Promise(resolve => setTimeout(resolve, 50)); [{ copied }] = await app.db.query('SELECT COUNT(*) AS copied FROM library_books WHERE byte_size>0'); copied = Number(copied); }
-      assert.equal(copied, 3);
+      await new Promise(resolve => setTimeout(resolve, 200));
+      const rows = await app.db.query('SELECT id FROM library_books WHERE byte_size>0 ORDER BY id');
+      assert.deepEqual(rows.map(row => row.id), ['warm-1', 'warm-2', 'warm-3']);
+    } finally {
+      await app.close();
+      await new Promise(resolve => mirror.close(resolve));
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  await t.test('a large catalogue: batched seeding, a public list for guests, automatic editions and a storage cap', async () => {
+    const epub = sampleEpub(), big = Buffer.alloc(3 * 1024 * 1024 + 10, 1), requests = [];
+    const mirror = createServer((req, res) => {
+      requests.push(req.url);
+      if (req.url.endsWith('-images-3.epub')) { res.writeHead(200, { 'content-length': big.length }); return res.end(big); }
+      res.writeHead(200); res.end(epub);
+    });
+    await new Promise(resolve => mirror.listen(0, '127.0.0.1', resolve));
+    const list = Array.from({ length: 250 }, (_, index) => ({ id: `many-${index}`, title: `Book ${index}`, author: 'Test', format: 'epub', language: 'en', category: index % 2 ? 'Classic novels' : 'Philosophy', description: '', url: `/books/library/many-${index}.epub`, digest: `gutenberg-${5000 + index}`, addedAt: '2000-01-01T00:00:00.000Z', gutenberg: 5000 + index, edition: 'auto', onDemand: true }));
+    const directory = mkdtempSync(join(tmpdir(), 'toyota-many-test-'));
+    // Room for one copy (the sample EPUB is about 2 KB); the next book is passed through without being kept.
+    const app = await createLibraryServer({ sqlitePath: join(directory, 'library.sqlite'), adminId: 'MANY-ADMIN', adminPin: 'many-admin-passphrase', production: false, ebookConvert: false, bundledBooks: list, remoteSources: ['http://127.0.0.1:' + mirror.address().port], catalogueCacheMb: (epub.length * 1.5) / 1024 / 1024 });
+    await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+    const base = 'http://127.0.0.1:' + app.server.address().port;
+    try {
+      const [{ total }] = await app.db.query("SELECT COUNT(*) AS total FROM library_books WHERE digest LIKE 'gutenberg-%'");
+      assert.equal(Number(total), 250);
+      // Guests get the built-in list, with public book addresses, without signing in.
+      const guest = await fetch(base + '/api/library/built-in');
+      assert.equal(guest.status, 200);
+      const books = (await guest.json()).books;
+      assert.equal(books.length, 251, 'the 250 plus The Toyota Way');
+      assert.equal(books[0].id, 'toyota-way-continuous-improvement');
+      assert.equal(books.find(book => book.id === 'many-7').url, '/books/library/many-7.epub');
+      // The illustrated edition is over 3 MB, so the text-only edition is used.
+      const first = await fetch(base + '/books/library/many-1.epub');
+      assert.equal(first.status, 200);
+      assert.deepEqual(Buffer.from(await first.arrayBuffer()), epub);
+      assert.deepEqual(requests.filter(url => url.includes('/5001/')), ['/5001/pg5001-images-3.epub', '/5001/pg5001.epub']);
+      // The second copy would pass the storage cap: it is served but not kept.
+      const second = await fetch(base + '/books/library/many-2.epub');
+      assert.equal(second.status, 200);
+      assert.deepEqual(Buffer.from(await second.arrayBuffer()), epub);
+      const stored = await app.db.query('SELECT id FROM library_books WHERE byte_size>0');
+      assert.deepEqual(stored.map(row => row.id), ['many-1']);
+      assert.equal((await (await fetch(base + '/api/health')).json()).catalogue.copied, 1);
     } finally {
       await app.close();
       await new Promise(resolve => mirror.close(resolve));

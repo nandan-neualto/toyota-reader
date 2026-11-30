@@ -26,8 +26,8 @@ const REMOTE_BOOK_LIMIT = 40 * 1024 * 1024;
 const derive = promisify(scrypt), now = () => new Date().toISOString(), gzipAsync = promisify(gzip), brotliAsync = promisify(brotliCompress);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const publicUser = row => ({ id: row.id, employeeId: row.employee_id, name: row.name, role: row.role, active: !!row.active });
-const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at });
-const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at';
+const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at, ...(row.source_url ? { builtIn: true } : {}) });
+const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at,source_url';
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 function string(value, name, max = 200, required = true) {
   if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(400, `Enter a valid ${name}.`);
@@ -140,8 +140,16 @@ export async function createLibraryServer(options = {}) {
   await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,481,$11) ON CONFLICT DO NOTHING`, ['toyota-way-continuous-improvement','The Toyota Way to Continuous Improvement','Jeffrey K. Liker & James K. Franz','Continuous improvement','Linking Strategy and Operational Excellence to Achieve Superior Performance','en','pdf','bundled-toyota-way','/books/toyota-way-continuous-improvement.pdf','/books/toyota-way-cover.jpg',now()]);
   const catalogBooks = options.bundledBooks ?? bundledBooks, bundledById = new Map(catalogBooks.map(book => [book.id, book]));
   const remoteSources = options.remoteSources ?? GUTENBERG_MIRRORS, remoteTimeout = options.remoteTimeout ?? 120000;
+  // Copies are kept until they reach this size; after that, books are passed through from the mirror without being kept.
+  const catalogueCacheBytes = (options.catalogueCacheMb ?? Number(process.env.LIBRARY_CATALOGUE_CACHE_MB || 600)) * 1024 * 1024;
+  const AUTO_EDITION_LIMIT = 3 * 1024 * 1024;
   // Built-in books are added once; an administrator's later edits or archiving are kept. Dated 2000, they sort after uploads.
-  for (const book of catalogBooks) await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,NULL,$11) ON CONFLICT DO NOTHING`, [book.id, book.title, book.author, book.category, book.description, book.language, book.format, book.digest, book.url, book.cover, book.addedAt]);
+  // Inserted 100 at a time: the catalogue has thousands of entries.
+  for (let start = 0; start < catalogBooks.length; start += 100) {
+    const batch = catalogBooks.slice(start, start + 100);
+    await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES ${batch.map((_, index) => `($${index * 11 + 1},$${index * 11 + 2},$${index * 11 + 3},$${index * 11 + 4},$${index * 11 + 5},$${index * 11 + 6},$${index * 11 + 7},1,$${index * 11 + 8},0,NULL,$${index * 11 + 9},$${index * 11 + 10},NULL,$${index * 11 + 11})`).join(',')} ON CONFLICT DO NOTHING`,
+      batch.flatMap(book => [book.id, book.title, book.author, book.category, book.description || '', book.language, book.format, book.digest, book.url, book.cover || null, book.addedAt]));
+  }
   // A built-in book taken off the list (for example for copyright reasons) is archived; reading records stay.
   if (catalogBooks.length) { const ids = catalogBooks.map(book => book.id); await db.query(`UPDATE library_books SET active=0 WHERE source_url LIKE '/books/library/%' AND active=1 AND id NOT IN (${ids.map((_, index) => '$' + (index + 1)).join(',')})`, ids); }
   const fetching = new Map();
@@ -152,16 +160,21 @@ export async function createLibraryServer(options = {}) {
       const [row] = await db.query('SELECT byte_size FROM library_books WHERE id=$1', [entry.id]);
       if (!row) fail(404, 'Book unavailable.');
       if (Number(row.byte_size) > 0) return;
-      const name = entry.edition === 'text' ? `pg${entry.gutenberg}.epub` : `pg${entry.gutenberg}-images-3.epub`;
+      // "auto" prefers the illustrated edition but falls back to the text-only one when it is over 3 MB.
+      const illustrated = `pg${entry.gutenberg}-images-3.epub`, plain = `pg${entry.gutenberg}.epub`;
+      const names = entry.edition === 'text' ? [plain] : entry.edition === 'auto' ? [illustrated, plain] : [illustrated];
       let lastError;
-      for (const base of remoteSources) {
+      for (const base of remoteSources) for (const name of names) {
         try {
+          const limit = entry.edition === 'auto' && name === illustrated ? AUTO_EDITION_LIMIT : REMOTE_BOOK_LIMIT;
           const response = await fetch(`${base}/${entry.gutenberg}/${name}`, { signal: AbortSignal.timeout(remoteTimeout), headers: { 'User-Agent': 'EmployeeLibrary/1.0 (one-time copy of a public-domain book)' } });
           if (!response.ok) throw new Error('HTTP ' + response.status);
-          if (Number(response.headers.get('content-length') || 0) > REMOTE_BOOK_LIMIT) throw new Error('Too large');
+          if (Number(response.headers.get('content-length') || 0) > limit) { await response.body?.cancel(); throw new Error('Too large'); }
           const bytes = Buffer.from(await response.arrayBuffer());
-          if (bytes.length > REMOTE_BOOK_LIMIT) throw new Error('Too large');
+          if (bytes.length > limit) throw new Error('Too large');
           validateBook(bytes, 'epub');
+          const [used] = await db.query("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest LIKE 'gutenberg-%'");
+          if (Number(used.total) + bytes.length > catalogueCacheBytes) return { bytes };
           const stored = await store.save(bytes, hash(bytes), 'epub');
           const updated = await db.query('UPDATE library_books SET data=$1,file_key=$2,byte_size=$3 WHERE id=$4 AND byte_size=0 RETURNING id', [stored.data, stored.fileKey, bytes.length, entry.id]);
           if (!updated.length) await store.discard(stored.fileKey);
@@ -174,7 +187,11 @@ export async function createLibraryServer(options = {}) {
     return job;
   }
   async function sendRemote(req, res, entry) {
-    await cacheRemote(entry);
+    const passed = await cacheRemote(entry);
+    if (passed?.bytes) {
+      res.writeHead(200, { 'Content-Type': 'application/epub+zip', 'Content-Length': passed.bytes.length, 'Cache-Control': 'private, no-store' });
+      return res.end(req.method === 'HEAD' ? undefined : passed.bytes);
+    }
     const [stored] = await db.query('SELECT id,format,byte_size,file_key FROM library_books WHERE id=$1', [entry.id]);
     return store.send(req, res, stored);
   }
@@ -182,7 +199,8 @@ export async function createLibraryServer(options = {}) {
   // A book that keeps failing is skipped for this run; opening it still tries again.
   let prefetchTimer = null, prefetchStopped = false;
   if (options.prefetchBooks ?? (production && process.env.LIBRARY_PREFETCH_BOOKS !== '0')) {
-    const queue = catalogBooks.filter(book => book.gutenberg), tries = new Map();
+    // Only the curated books are copied ahead; the wider catalogue is copied when someone opens a book.
+    const queue = catalogBooks.filter(book => book.gutenberg && !book.onDemand), tries = new Map();
     let index = 0, failures = 0;
     const step = async () => {
       if (prefetchStopped) return;
@@ -240,9 +258,13 @@ export async function createLibraryServer(options = {}) {
       const url = new URL(req.url, 'http://localhost'), path = url.pathname, method = req.method;
       if (path === '/api/health' && method === 'GET') {
         // How many catalogue books have been copied from Project Gutenberg so far.
-        const remote = catalogBooks.filter(book => book.gutenberg).map(book => book.id);
-        const [copied] = remote.length ? await db.query(`SELECT COUNT(*) AS total FROM library_books WHERE byte_size>0 AND id IN (${remote.map((_, index) => '$' + (index + 1)).join(',')})`, remote) : [{ total: 0 }];
-        return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert, catalogue: { copied: Number(copied.total), total: remote.length } });
+        const [copied] = await db.query("SELECT COUNT(*) AS total,COALESCE(SUM(byte_size),0) AS bytes FROM library_books WHERE digest LIKE 'gutenberg-%' AND byte_size>0");
+        const remote = catalogBooks.filter(book => book.gutenberg);
+        return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert, catalogue: { copied: Number(copied.total), total: remote.length, curated: remote.filter(book => !book.onDemand).length, storedMb: Math.round(Number(copied.bytes) / 104857.6) / 10 } });
+      }
+      if (path === '/api/library/built-in' && method === 'GET') {
+        const rows = await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 AND source_url IS NOT NULL ORDER BY created_at DESC,title`);
+        return send(res, 200, { books: rows.map(row => ({ ...publicBook(row), url: row.source_url })) }, {}, { etag: true });
       }
       const libraryFile = /^\/books\/library\/([\w-]+)\.epub$/.exec(path), remote = libraryFile && bundledById.get(libraryFile[1]);
       if (remote?.gutenberg && ['GET','HEAD'].includes(method)) {
@@ -342,9 +364,10 @@ export async function createLibraryServer(options = {}) {
       if (user.role !== 'admin') fail(403,'Library administrator access is required.');
       if (path === '/api/admin/books' && method === 'GET') {
         const books=(await db.query(`SELECT ${bookColumns} FROM library_books ORDER BY created_at DESC,title`)).map(publicBook);
+        const [uploaded]=await db.query("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
         const started=db.kind==='postgres'?"(record::jsonb ->> 'started')='true'":"json_extract(record,'$.started')=1";
         const usage=await db.query('SELECT book_id,COUNT(*) AS readers FROM library_reading WHERE '+started+' GROUP BY book_id');
-        return send(res,200,{books,usage:Object.fromEntries(usage.map(row=>[row.book_id,Number(row.readers)])),storage:{usedBytes:books.reduce((sum,book)=>sum+Number(book.bytes||0),0),limitBytes:storageLimit()},limits:{maxFileBytes,convertsMobi:!!convert,files:store.mode}});
+        return send(res,200,{books,usage:Object.fromEntries(usage.map(row=>[row.book_id,Number(row.readers)])),storage:{usedBytes:Number(uploaded.total),limitBytes:storageLimit()},limits:{maxFileBytes,convertsMobi:!!convert,files:store.mode}});
       }
       if (path === '/api/admin/books' && method === 'POST') {
         const filename=string(url.searchParams.get('filename'),'filename',250), extension=(filename.split('.').pop()||'').toLowerCase();
@@ -366,7 +389,7 @@ export async function createLibraryServer(options = {}) {
           result=await db.transaction(async q=>{
             if(db.kind==='postgres')await q('SELECT pg_advisory_xact_lock(518050)');
             const [old]=await q('SELECT '+bookColumns+' FROM library_books WHERE digest=$1',[digest]); if(old) return {book:publicBook(old),duplicate:true};
-            const [used]=await q('SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books');
+            const [used]=await q("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
             if(Number(used.total)+bytes.length>storageLimit()) fail(413,'The library storage limit is reached. Increase LIBRARY_MAX_BYTES after checking the free space on the server.');
             await q('INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,file_key,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,$10,$11,$12)',[id,title,author,category,'',language,format,digest,bytes.length,stored.data,stored.fileKey,now()]);
             const [row]=await q('SELECT '+bookColumns+' FROM library_books WHERE id=$1',[id]); return {book:publicBook(row),duplicate:false,converted};
