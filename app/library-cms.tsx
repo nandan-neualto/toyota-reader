@@ -177,8 +177,8 @@ export function InsightsPanel(){
 }
 
 type ActivityEntry={id:string;at:string;actor:string;action:string;target:string;detail:string};
-const actionNames:Record<string,string>={"book.add":"Added book","book.edit":"Edited book","book.archive":"Archived book","book.restore":"Restored book","book.cover":"Changed cover","employee.add":"Added account","employee.pause":"Paused access","employee.resume":"Restored access","employee.pin":"Reset PIN","content.update":"Updated home page","collection.rename":"Renamed collection"};
-const actionGroups:Record<string,string>={books:"book.",employees:"employee.",content:"content.|collection."};
+const actionNames:Record<string,string>={"book.add":"Added book","book.edit":"Edited book","book.archive":"Archived book","book.restore":"Restored book","book.cover":"Changed cover","employee.add":"Added account","employee.pause":"Paused access","employee.resume":"Restored access","employee.pin":"Reset PIN","content.update":"Updated home page","collection.rename":"Renamed collection","lending.policy":"Set lending","lending.stop":"Stopped lending","lending.print":"Added printed book","loan.checkout":"Checked out","loan.checkin":"Checked in"};
+const actionGroups:Record<string,string>={books:"book.",employees:"employee.",content:"content.|collection.",lending:"lending.|loan."};
 
 export function ActivityPanel(){
  const [entries,setEntries]=useState<ActivityEntry[]>([]),[more,setMore]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(""),[group,setGroup]=useState("all");
@@ -191,7 +191,7 @@ export function ActivityPanel(){
  const shown=group==="all"?entries:entries.filter(entry=>actionGroups[group].split("|").some(prefix=>entry.action.startsWith(prefix)));
  return <div className="cms-panel">
   <div className="cms-heading"><div><h3>Activity log</h3><p>Changes made by administrators, kept for a year.</p></div>
-   <div className="cms-heading-tools"><label><span className="sr-only">Show</span><select aria-label="Filter activity" value={group} onChange={event=>setGroup(event.target.value)}><option value="all">All changes</option><option value="books">Books</option><option value="employees">Accounts</option><option value="content">Home page and collections</option></select></label><button className="icon-button" aria-label="Refresh activity" disabled={loading} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div>
+   <div className="cms-heading-tools"><label><span className="sr-only">Show</span><select aria-label="Filter activity" value={group} onChange={event=>setGroup(event.target.value)}><option value="all">All changes</option><option value="books">Books</option><option value="employees">Accounts</option><option value="content">Home page and collections</option><option value="lending">Lending</option></select></label><button className="icon-button" aria-label="Refresh activity" disabled={loading} onClick={()=>void load()}><RefreshCw size={16}/></button></div></div>
   {error&&<p className="library-alert" role="alert">{error}</p>}
   {shown.length?<div className="manager-table-wrap"><table className="cms-table cms-log"><thead><tr><th>When</th><th>Change</th><th>Item</th><th>By</th></tr></thead><tbody>{shown.map(entry=><tr key={entry.id}><td><time dateTime={entry.at}>{new Date(entry.at).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}</time></td><td>{actionNames[entry.action]||entry.action}</td><td><strong>{entry.target}</strong>{entry.detail&&<small>{entry.detail}</small>}</td><td>{entry.actor}</td></tr>)}</tbody></table></div>:loading?loadingPanel("Loading the activity log…"):<p className="cms-empty">No changes recorded yet.</p>}
   {more&&<div className="catalog-more"><button className="toolbar-button" disabled={loading} onClick={()=>void load(entries.at(-1)?.at)}>{loading?<LoaderCircle size={16} className="reader-spinner"/>:null} Show older changes</button></div>}

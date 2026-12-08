@@ -52,6 +52,10 @@ export async function openDatabase({ databaseUrl, sqlitePath = '.library-data/li
     `CREATE TABLE IF NOT EXISTS library_content (key TEXT PRIMARY KEY, value TEXT NOT NULL, version INTEGER NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT)`,
     `CREATE TABLE IF NOT EXISTS library_audit (id TEXT PRIMARY KEY, at TEXT NOT NULL, actor_id TEXT, actor TEXT NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL, detail TEXT NOT NULL)`,
     `CREATE INDEX IF NOT EXISTS library_audit_at ON library_audit(at)`,
+    `CREATE TABLE IF NOT EXISTS library_lending (book_id TEXT PRIMARY KEY REFERENCES library_books(id), kind TEXT NOT NULL, copies INTEGER NOT NULL, loan_days INTEGER NOT NULL, location TEXT NOT NULL, licence TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE TABLE IF NOT EXISTS library_loans (id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES library_books(id), user_id TEXT NOT NULL REFERENCES library_users(id), status TEXT NOT NULL, created_at TEXT NOT NULL, started_at TEXT, due_at TEXT, ended_at TEXT, renewals INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 1)`,
+    `CREATE INDEX IF NOT EXISTS library_loans_book ON library_loans(book_id, status)`,
+    `CREATE INDEX IF NOT EXISTS library_loans_user ON library_loans(user_id, status)`,
   ]) await query(sql);
   // Columns added after the first release; existing libraries gain them on startup.
   const bookColumns = databaseUrl ? null : new Set((await query("SELECT name FROM pragma_table_info('library_books')")).map(row => row.name));

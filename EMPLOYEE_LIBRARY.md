@@ -113,6 +113,27 @@ EMP-001,Aiko Tanaka,replace-with-private-pin,employee
 EMP-002,Sudha,replace-with-another-pin,employee
 ```
 
+## Lending
+
+Some books have a limited number of copies: e-books Toyota has licensed for lending, and printed copies kept at a plant library. Built-in public-domain books are free for everyone and cannot be lent.
+
+**For employees**
+
+- A lendable book shows how many copies are free on its card, for example "1 of 3 copies available" or "Printed · All on loan · 2 waiting". Opening it shows a lending window instead of the reader.
+- **E-books.** *Borrow* opens the book for the loan period (for example 14 days). It returns itself on the due date, and it can be returned early. When every copy is out, *Join waiting list* keeps your place; the book is lent to you automatically when a copy comes back, and a notice appears at the top of the library.
+- **Printed books.** *Request a copy* sets a copy aside at the location shown for 3 days. Collect it from the desk, where it is checked out to you, and return it there. If every copy is out, join the waiting list and the next free copy is set aside for you.
+- *Renew* extends a loan by another loan period, up to twice, as long as nobody is waiting. Waiting places and uncollected copies can be cancelled.
+- Each employee can have 5 books on loan or set aside, and be on 5 waiting lists. *My loans* lists them with due dates.
+- Lent e-books cannot be saved offline: the server sends the file only to the current borrower.
+
+**For administrators** (Manage library → Lending)
+
+- **Lend an uploaded book**: choose a PDF or EPUB you uploaded, set the number of copies and the loan period, and record the licence or source. From then on only borrowers (and administrators) can open it. *Stop lending* makes it free to read again and ends its loans.
+- **Add a printed book**: a catalogue entry with no file, with title, author, collection, number of copies, loan period and where the copies are kept.
+- **Loans and requests**: copies set aside for collection (*Check out*), printed copies on loan (*Check in*), overdue loans and waiting lists, searchable by book or employee. *Lend at the desk* lends a free copy straight to an employee ID.
+- Every lending change, checkout and check-in is recorded in the activity log.
+- Only lend books Toyota may lend: copies it owns, or e-books whose licence allows lending to its employees. Record the licence with each title.
+
 ## Built-in books
 
 Besides *The Toyota Way to Continuous Improvement*, the library includes 2,657 public-domain books from Project Gutenberg.

@@ -16,6 +16,8 @@ import {cleanReadingPlan} from '../lib/reading-plans.mjs';
 import {cleanActivity} from '../lib/reading-activity.mjs';
 import {cleanContent,defaultContent,renameCollectionContent} from '../lib/library-content.mjs';
 import {summarizeLibrary} from '../lib/library-insights.mjs';
+import {createLending} from './lending.mjs';
+import {LENDING_LIMITS} from '../lib/lending.mjs';
 
 // Public-domain books shipped in public/books/library; the reader uses the same list for guests.
 const bundledBooks = JSON.parse(readFileSync(new URL('../lib/bundled-books.json', import.meta.url), 'utf8'));
@@ -240,7 +242,10 @@ export async function createLibraryServer(options = {}) {
     try { await db.query('INSERT INTO library_audit(id,at,actor_id,actor,action,target,detail) VALUES($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), new Date(lastAudit).toISOString(), user.id, `${user.name} (${user.employee_id})`, action, String(target).slice(0, 200), String(detail).slice(0, 500)]); }
     catch (error) { console.error('Library activity log failed:', error.message); }
   }
-  const cleanup = setInterval(() => { for (const [key, value] of attempts) if (Date.now() > value.until) attempts.delete(key); void db.query('DELETE FROM library_sessions WHERE expires_at<$1', [now()]).catch(() => {}); void db.query('DELETE FROM library_audit WHERE at<$1', [new Date(Date.now() - 400 * 86400000).toISOString()]).catch(() => {}); }, 60000); cleanup.unref();
+  const lending = createLending({ db, now, fail, audit, settleEvery: options.lendingSettleMs ?? 30000 });
+  // Catalogue entries carry each lendable book's availability.
+  const withLending = async rows => { const lent = await lending.summaries(); return rows.map(row => { const book = publicBook(row); return lent.has(book.id) ? { ...book, lending: lent.get(book.id) } : book; }); };
+  const cleanup = setInterval(() => { for (const [key, value] of attempts) if (Date.now() > value.until) attempts.delete(key); void db.query('DELETE FROM library_sessions WHERE expires_at<$1', [now()]).catch(() => {}); void db.query('DELETE FROM library_audit WHERE at<$1', [new Date(Date.now() - 400 * 86400000).toISOString()]).catch(() => {}); void lending.settleAll(true).catch(() => {}); }, 60000); cleanup.unref();
   async function authenticate(req) {
     const token = /(?:^|;\s*)toyota_library=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
     if (!token) fail(401, 'Sign in to your employee library.');
@@ -316,7 +321,12 @@ export async function createLibraryServer(options = {}) {
         await db.transaction(async q => { await q('UPDATE library_users SET pin_hash=$1 WHERE id=$2',[replacement,user.id]); await q('DELETE FROM library_sessions WHERE user_id=$1',[user.id]); });
         return send(res,200,{ok:true},{'Set-Cookie':cookie('',0)});
       }
-      if (path === '/api/catalog' && method === 'GET') return send(res,200,{books:(await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 ORDER BY created_at DESC,title`)).map(publicBook)},{},{etag:true});
+      if (path === '/api/catalog' && method === 'GET') return send(res,200,{books:await withLending(await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 ORDER BY created_at DESC,title`))},{},{etag:true});
+      // Lending: an employee's loans, waiting places and copies set aside.
+      if (path === '/api/loans' && method === 'GET') return send(res,200,{loans:await lending.myLoans(user.id),limits:LENDING_LIMITS});
+      if (path === '/api/loans' && method === 'POST') { const input=await body(req); await lending.borrow(user,string(input.bookId,'book',120)); return send(res,200,{loans:await lending.myLoans(user.id)}); }
+      const loanAction = /^\/api\/loans\/([\w-]+)\/(return|renew|cancel|seen)$/.exec(path);
+      if (loanAction && method === 'POST') { await ({return:lending.returnLoan,renew:lending.renew,cancel:lending.cancel,seen:lending.seen})[loanAction[2]](user,loanAction[1]); return send(res,200,{loans:await lending.myLoans(user.id)}); }
       if (path === '/api/content' && method === 'GET') {
         const [row] = await db.query(`SELECT value,version,updated_at FROM library_content WHERE key='home'`);
         return send(res,200,{content:row?parseContent(row.value):defaultContent(),version:row?.version??0,updatedAt:row?.updated_at??null},{},{etag:true});
@@ -348,6 +358,8 @@ export async function createLibraryServer(options = {}) {
       const file = /^\/api\/books\/([\w-]+)\/file$/.exec(path);
       if (file && (method === 'GET' || method === 'HEAD')) {
         const [book] = await db.query('SELECT id,byte_size,file_key,source_url,format FROM library_books WHERE id=$1 AND active=1',[file[1]]); if (!book) fail(404,'Book unavailable.');
+        if (book.format === 'print') fail(404,'This is a printed book. Request a copy from the library.');
+        if (!await lending.canRead(user,book.id)) fail(403,'Borrow this book to read it. Every copy may already be on loan.');
         if (bundledById.get(book.id)?.gutenberg) return await sendRemote(req,res,bundledById.get(book.id));
         if (book.source_url) return await serveFile(req,res,resolve(booksRoot,'.'+book.source_url),{type:BOOK_TYPES[book.format],privateFile:true});
         return await store.send(req,res,book);
@@ -363,7 +375,7 @@ export async function createLibraryServer(options = {}) {
       if (!path.startsWith('/api/admin/')) fail(404,'Page unavailable.');
       if (user.role !== 'admin') fail(403,'Library administrator access is required.');
       if (path === '/api/admin/books' && method === 'GET') {
-        const books=(await db.query(`SELECT ${bookColumns} FROM library_books ORDER BY created_at DESC,title`)).map(publicBook);
+        const books=await withLending(await db.query(`SELECT ${bookColumns} FROM library_books ORDER BY created_at DESC,title`));
         const [uploaded]=await db.query("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
         const started=db.kind==='postgres'?"(record::jsonb ->> 'started')='true'":"json_extract(record,'$.started')=1";
         const usage=await db.query('SELECT book_id,COUNT(*) AS readers FROM library_reading WHERE '+started+' GROUP BY book_id');
@@ -448,6 +460,18 @@ export async function createLibraryServer(options = {}) {
         if(password)await audit(user,'employee.pin',who,'PIN reset');
         return send(res,200,{ok:true});
       }
+      if(path==='/api/admin/lending'&&method==='GET') return send(res,200,await lending.overview());
+      if(path==='/api/admin/lending/print'&&method==='POST') {
+        const input=await body(req);
+        const details={title:string(input.title,'title'),author:string(input.author,'author'),category:string(input.category||'General','collection',80),description:string(input.description??'','description',3000,false),language:string(input.language||'en','language',30)};
+        const id=await lending.addPrintBook(user,details,input);return send(res,201,{id,...await lending.overview()});
+      }
+      if(path==='/api/admin/lending/desk'&&method==='POST') { const input=await body(req); await lending.deskLend(user,string(input.bookId,'book',120),employeeId(input.employeeId)); return send(res,200,await lending.overview()); }
+      const lendingPolicy=/^\/api\/admin\/lending\/([\w-]+)$/.exec(path);
+      if(lendingPolicy&&method==='PUT') { await lending.setPolicy(user,lendingPolicy[1],await body(req)); return send(res,200,await lending.overview()); }
+      if(lendingPolicy&&method==='DELETE') { await lending.stopLending(user,lendingPolicy[1]); return send(res,200,await lending.overview()); }
+      const deskAction=/^\/api\/admin\/loans\/([\w-]+)\/(checkout|checkin)$/.exec(path);
+      if(deskAction&&method==='POST') { await (deskAction[2]==='checkout'?lending.checkout:lending.checkin)(user,deskAction[1]); return send(res,200,await lending.overview()); }
       if(path==='/api/admin/content'&&method==='PUT') {
         const input=await body(req,256*1024);let content;
         try{content=cleanContent(input.content);}catch(error){fail(400,error.message);}

@@ -1,6 +1,7 @@
 "use client";
 import {useCallback,useEffect,useMemo,useRef,useState} from "react";
-import {Upload,Users,BookOpen,Check,LoaderCircle,FileText,Plus,RefreshCw,Download,X,SlidersHorizontal,ImagePlus,House,FolderTree,ChartColumn,History} from "lucide-react";
+import {Upload,Users,BookOpen,Check,LoaderCircle,FileText,Plus,RefreshCw,Download,X,SlidersHorizontal,ImagePlus,House,FolderTree,ChartColumn,History,ArrowLeftRight} from "lucide-react";
+import {LendingPanel} from "./lending-admin";
 import {useContentEditor,HomePanel,CollectionsPanel,InsightsPanel,ActivityPanel} from "./library-cms";
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from "@/components/ui/dialog";
 import {api,ApiError,type Employee} from "@/lib/employee-library";
@@ -60,7 +61,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
  const employeePageKey=JSON.stringify([employeeQuery,employeeRole,employeeStatus,employeePageSize,filteredEmployees.map(employee=>employee.id)]);
  const bookPage=paginateRecords(filteredBooks,bookPagination.key===bookPageKey?bookPagination.page:1,bookPageSize);
  const employeePage=paginateRecords(filteredEmployees,employeePagination.key===employeePageKey?employeePagination.page:1,employeePageSize);
- const missingCovers=useMemo(()=>books.filter(book=>!book.cover&&book.active!==false&&!book.builtIn),[books]);
+ const missingCovers=useMemo(()=>books.filter(book=>!book.cover&&book.active!==false&&!book.builtIn&&book.format!=="print"),[books]);
  const collections=useMemo(()=>[...new Set(books.map(book=>book.category||""))].filter(Boolean).sort((a,b)=>a.localeCompare(b)),[books]);
  const languages=useMemo(()=>[...new Set([...Object.keys(languageNames),...books.map(book=>book.language)])].filter(Boolean).sort(),[books]);
  const visibleIds=bookPage.items.map(book=>book.id);
@@ -77,10 +78,11 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
 
  useEffect(()=>{onBusyChange(busy);return()=>onBusyChange(false);},[busy,onBusyChange]);
  useEffect(()=>{if(selectAllInput.current)selectAllInput.current.indeterminate=visibleSelected>0&&!allVisibleSelected;},[visibleSelected,allVisibleSelected]);
- const refresh=useCallback(async()=>{
+ // A quiet refresh updates the lists without replacing the current tab with a loading screen.
+ const refresh=useCallback(async(quiet=false)=>{
   refreshController.current?.abort();
   const controller=new AbortController(),sequence=++refreshSequence.current;
-  refreshController.current=controller;setLoading(true);setCatalogReady(false);setError("");
+  refreshController.current=controller;if(!quiet){setLoading(true);setCatalogReady(false);}setError("");
   try{
    const [catalog,directory]=await Promise.all([api<CatalogResult>("/api/admin/books",{signal:controller.signal}),api<{employees:Employee[]}>("/api/admin/employees",{signal:controller.signal})]);
    if(closed.current||controller.signal.aborted||sequence!==refreshSequence.current)return false;
@@ -123,7 +125,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
       // A converted MOBI book gets its cover from the EPUB the server made.
       const converted=result.book.format==="epub"&&!/\.epub$/i.test(item.file.name);
       const source=converted?await fetch("/api/books/"+result.book.id+"/file",{credentials:"same-origin",cache:"no-store",signal:controller.signal}).then(response=>response.ok?response.blob():null).catch(()=>null):item.file;
-      const image=source?await createCover(source,result.book.format):null;
+      const image=source&&result.book.format!=="print"?await createCover(source,result.book.format):null;
       if(image&&!closed.current){try{await api("/api/admin/books/"+result.book.id+"/cover",{method:"PUT",body:image,signal:controller.signal,headers:{"Content-Type":image.type}});}catch{}}
       if(closed.current)break;
      }
@@ -176,7 +178,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
     try{
      const response=await fetch(book.url!,{credentials:"same-origin",cache:"no-store",headers:library.user?{"X-Library-User":library.user.id}:{}});
      if(!response.ok)throw new ApiError(response.status,"Book unavailable.",null);
-     const image=await createCover(await response.blob(),book.format);
+     const image=book.format==="print"?null:await createCover(await response.blob(),book.format);
      if(!image)without++;
      else{await api("/api/admin/books/"+book.id+"/cover",{method:"PUT",body:image,headers:{"Content-Type":image.type}});created++;}
     }catch(error){failed++;if(error instanceof ApiError&&(error.status===401||error.status===403))break;}
@@ -217,6 +219,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
     <button aria-pressed={tab==="employees"} disabled={busy} onClick={()=>setTab("employees")}><Users size={18}/> Employees</button>
     <button aria-pressed={tab==="home"} disabled={busy} onClick={()=>setTab("home")}><House size={18}/> Home page{editor.dirty&&<span className="cms-dot" aria-label="unsaved changes"/>}</button>
     <button aria-pressed={tab==="collections"} disabled={busy} onClick={()=>setTab("collections")}><FolderTree size={18}/> Collections</button>
+    <button aria-pressed={tab==="lending"} disabled={busy} onClick={()=>setTab("lending")}><ArrowLeftRight size={18}/> Lending</button>
     <button aria-pressed={tab==="insights"} disabled={busy} onClick={()=>setTab("insights")}><ChartColumn size={18}/> Insights</button>
     <button aria-pressed={tab==="activity"} disabled={busy} onClick={()=>setTab("activity")}><History size={18}/> Activity log</button>
     <button className="toolbar-button" disabled={loading||busy} onClick={()=>void refresh()}><RefreshCw size={16}/> Refresh</button>
@@ -260,7 +263,7 @@ export default function LibraryManager({library,onClose,onBusyChange}:{library:E
     <div className="manager-table-wrap"><table><thead><tr><th><label className="table-selection catalog-page-selection"><input ref={selectAllInput} type="checkbox" aria-label="Select books on this page only, keeping other selections, up to 100 total" checked={allVisibleSelected} disabled={busy||!visibleIds.length||selected.length>=100&&!allVisibleSelected} onChange={event=>{const checked=event.target.checked;setSelected(ids=>selectVisibleBooks(ids,visibleIds,checked));}}/><span>This page</span></label></th><th>Book</th><th>Collection</th><th>Readers</th><th>Status</th><th>Action</th></tr></thead><tbody>{bookPage.items.map(book=><tr key={book.id}><td><label className="table-selection"><input type="checkbox" aria-label={"Select "+book.title} checked={selected.includes(book.id)} disabled={busy||selected.length>=100&&!selected.includes(book.id)} onChange={event=>{const checked=event.target.checked;setSelected(ids=>selectVisibleBooks(ids,[book.id],checked));}}/></label></td><td><div className="manager-book-cell">{book.cover?<img src={book.cover} alt="" loading="lazy"/>:<span className="manager-cover-placeholder" aria-hidden="true"><BookOpen size={15}/></span>}<div><strong>{book.title}</strong><small>{book.author} · {book.format.toUpperCase()} · {languageNames[book.language]||book.language}</small></div></div></td><td>{book.category}</td><td>{usage[book.id]||0}</td><td><span className={book.active!==false?"status-active":"status-archived"}>{book.active!==false?"Available":"Archived"}</span></td><td><button className="toolbar-button" disabled={busy} onClick={()=>{setError("");setEdit({...book});}}>Edit details</button></td></tr>)}</tbody></table>
      {!filteredBooks.length&&<div className="catalog-filter-empty"><BookOpen size={26}/><h4>{!catalogReady?"Catalog unavailable":books.length?"No books match these filters":"Your collection is ready to grow"}</h4><p>{!catalogReady?"Refresh to load the latest catalog.":books.length?"Try another title, collection, format, language or metadata filter. Your selected books are kept.":"Add PDF and EPUB books using the batch uploader above."}</p>{hasFilters&&<button className="toolbar-button" disabled={busy} onClick={clearFilters}>Clear filters</button>}</div>}
     </div>
-   </>:tab==="home"?<HomePanel editor={editor} books={books}/>:tab==="collections"?<CollectionsPanel editor={editor} books={books} onRenamed={()=>{void refresh();void refreshLibrary();}}/>:tab==="insights"?<InsightsPanel/>:tab==="activity"?<ActivityPanel/>:<>
+   </>:tab==="home"?<HomePanel editor={editor} books={books}/>:tab==="collections"?<CollectionsPanel editor={editor} books={books} onRenamed={()=>{void refresh(true);void refreshLibrary();}}/>:tab==="lending"?<LendingPanel books={books} onChanged={()=>{void refresh(true);void refreshLibrary();}}/>:tab==="insights"?<InsightsPanel/>:tab==="activity"?<ActivityPanel/>:<>
     <section className="employee-create"><div><h3>Add employee access</h3><p>Provide the employee’s ID and an initial PIN or passphrase. They can change their PIN after signing in.</p></div><form onSubmit={event=>{event.preventDefault();void addEmployees([{employeeId,name,pin,role}]);}}><label>Employee ID<input value={employeeId} onChange={event=>setEmployeeId(event.target.value)} required maxLength={40} disabled={busy}/></label><label>Full name<input value={name} onChange={event=>setName(event.target.value)} required maxLength={100} disabled={busy}/></label><label>Initial PIN<input type="password" autoComplete="new-password" value={pin} onChange={event=>setPin(event.target.value)} required minLength={6} maxLength={128} disabled={busy}/></label><label>Access role<select value={role} onChange={event=>setRole(event.target.value)} disabled={busy}><option value="employee">Employee</option><option value="admin">Library administrator</option></select></label><button className="primary-button" disabled={busy}><Plus size={17}/> Add employee</button></form></section>
     <section className="employee-import"><div><h3>Import an employee list</h3><p>CSV columns: <code>employeeId,name,pin</code> and optional <code>role</code>. Import up to 200 accounts. Existing IDs keep their credentials.</p></div><label className="csv-picker">Choose employee CSV<input ref={importInput} type="file" accept=".csv,text/csv" disabled={busy} onChange={event=>void importEmployees(event.target.files?.[0])}/></label>{!!batch.length&&<div className="batch-preview"><p>{batch.length} employees ready: {batch.slice(0,5).map(employee=>`${employee.employeeId} (${employee.name})`).join(", ")}{batch.length>5?"…":""}</p><button className="primary-button" disabled={busy} onClick={()=>void addEmployees(batch)}>Add {batch.length} employees</button><button className="toolbar-button" onClick={()=>{setBatch([]);importSequence.current++;if(importInput.current)importInput.current.value="";}} disabled={busy}>Clear list</button></div>}{!!results.length&&<div className="employee-import-results" role="status">{results.map((result,index)=><p key={index} className={result.ok?"import-success":"import-error"}>{result.employeeId}: {result.ok?"Account created":result.error}</p>)}</div>}</section>
     <div className="manager-section-title"><h3>Employee directory</h3><p>{filteredEmployees.length} of {employees.length} accounts match · {employees.filter(employee=>employee.active).length} active · {employees.filter(employee=>!employee.active).length} paused. Pause access or reset a PIN; reading records are preserved.</p></div>

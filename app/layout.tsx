@@ -9,6 +9,7 @@ import "./reader-tools.css";
 import "./reader-themes.css";
 import "./reading-activity.css";
 import "./library-cms.css";
+import "./lending.css";
 import "./clean-ui.css";
 export const metadata: Metadata = {
  title:"Toyota Employee Library", description:"Discover, read and listen. A personal learning library for Toyota employees.",

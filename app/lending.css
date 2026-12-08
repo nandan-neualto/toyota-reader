@@ -1,0 +1,56 @@
+/* Lending: the borrowing dialog, loan notices and availability on cards, and the administrators' desk. */
+
+.card-lending { margin: 6px 0 0; font-size: 12px; font-weight: 600; color: #2f5f8a; }
+.card-lending.is-mine { color: #23683f; }
+
+.lending-dialog { width: min(560px, calc(100vw - 32px)) !important; max-width: 560px !important; display: grid !important; gap: 18px; padding: 28px !important; }
+.lending-book { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 18px; align-items: start; }
+.lending-book img, .lending-cover { width: 92px; aspect-ratio: 3 / 4; object-fit: cover; object-position: top; border-radius: 8px; box-shadow: 0 6px 16px rgba(20, 24, 40, .12); }
+.lending-cover { display: grid; place-items: center; background: var(--secondary); color: var(--muted-foreground); }
+.lending-book h2 { font-size: 20px; line-height: 1.25; margin: 0 0 4px; }
+.lending-facts { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13px; color: var(--muted-foreground); }
+.lending-facts li { display: flex; align-items: center; gap: 7px; }
+.lending-description { margin: 0; font-size: 14px; line-height: 1.5; color: #34384a; max-height: 7.5em; overflow: auto; }
+.lending-status { display: grid; gap: 3px; padding: 14px 16px; border-radius: 12px; background: #f4f6fb; font-size: 14px; }
+.lending-status strong { font-size: 15px; }
+.lending-status span { color: #4a4f61; }
+.lending-status.is-mine { background: #e9f6ee; }
+.lending-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.lending-actions .primary-button, .lending-actions .toolbar-button { gap: 8px; }
+
+.loan-notices { display: grid; gap: 10px; margin-bottom: 26px; }
+.loan-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 12px; background: #e9f6ee; color: #18462b; }
+.loan-notice > svg { color: #23683f; }
+.loan-notice strong { display: block; font-size: 15px; }
+.loan-notice p { margin: 2px 0 0; font-size: 14px; opacity: .9; }
+.loan-notice .icon-button { width: 36px; height: 36px; min-width: 36px; background: transparent; border: 0; color: inherit; }
+
+.lending-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.lending-stats .is-alert { border-color: #f0b4ba; background: #fff6f7; }
+.lending-stats .is-alert strong { color: #a3121f; }
+.lending-desk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.lending-desk strong { font-size: 14px; margin-right: 4px; }
+.lending-desk label { flex: 1 1 200px; }
+.lending-desk .primary-button { gap: 8px; }
+.lending-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.lending-fields label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.lending-fields .lending-wide { grid-column: 1 / -1; }
+.lending-admin .cms-table td small.lending-licence { white-space: normal; font-style: italic; }
+.lending-overdue { color: #a3121f; font-weight: 600; }
+.lending-admin tr.is-overdue td { background: #fff6f7; }
+.lending-admin tr.is-archived td { opacity: .6; }
+.lending-edit-row td { background: #fafbfc; }
+.lending-edit-row form { display: grid; gap: 12px; padding: 6px 0; }
+.lending-row-action { text-align: right; white-space: nowrap; }
+.lending-row-action .toolbar-button { gap: 7px; min-height: 36px; padding: 5px 12px; font-size: 13px; }
+.lending-admin .cms-heading-tools .toolbar-button { gap: 7px; }
+.lending-admin .cms-thumb { font-size: 9px; font-weight: 700; width: 36px; }
+
+@media (max-width: 700px) {
+  .lending-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lending-fields { grid-template-columns: 1fr; }
+  .lending-book { grid-template-columns: 72px minmax(0, 1fr); }
+  .lending-book img, .lending-cover { width: 72px; }
+  .loan-notice { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .loan-notice .toolbar-button { grid-column: 2; justify-self: start; }
+}
