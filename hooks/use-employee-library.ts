@@ -10,7 +10,7 @@ import type {Loan} from "@/lib/lending.mjs";
 
 export function useEmployeeLibrary(){
  const [user,setUser]=useState<Employee|null>(null),[checking,setChecking]=useState(true),[guest,setGuest]=useState(false);
- const [books,setBooks]=useState<BookEntry[]>([featuredBook]),[records,setRecords]=useState<ProfileStore["records"]>({});
+ const [books,setBooks]=useState<BookEntry[]>([]),[records,setRecords]=useState<ProfileStore["records"]>({});
  const [historyBooks,setHistoryBooks]=useState<BookEntry[]>([]),[content,setContent]=useState<LibraryContent|null>(null),[loans,setLoans]=useState<Loan[]>([]);
  const saveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [pendingCount,setPendingCount]=useState(0),[syncing,setSyncing]=useState(false),[message,setMessage]=useState("");
@@ -89,7 +89,7 @@ export function useEmployeeLibrary(){
   if(Object.keys(store.current.pending).length&&before!==Object.values(store.current.pending).map(p=>p.mutationId).join(','))await flush();
   const memoryOnly=!!person.current&&!storageWorks.current&&!!Object.keys(store.current.pending).length;
   if(memoryOnly)volatileProfiles.current[person.current!.id]=store.current;
-  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks([featuredBook]);setContent(null);setLoans([]);setMessage("");
+  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks([]);setContent(null);setLoans([]);setMessage("");
   if(signoutId)channelRef.current?.postMessage({type:"sign-out",id:signoutId});
   try{localStorage.setItem("toyota-library-signed-out",signoutId||"1");}catch{}
   try{await api("/api/logout",{method:"POST",body:"{}",signal:AbortSignal.timeout(8000),headers:signoutId?{"X-Library-User":signoutId}:{}});localStorage.removeItem("toyota-library-signed-out");if(memoryOnly)setMessage("Some changes are only in this tab. Keep it open and sign in again when online to sync them.");}catch{setMessage(memoryOnly?"Some changes are only in this tab. Keep it open and sign in again when online to sync them.":"You are signed out on this screen. Reconnect so the server can finish ending your session.");}finally{bindEmployee(null);closingNow.current=false;setClosing(false);setChecking(false);}
@@ -134,8 +134,8 @@ export function useEmployeeLibrary(){
  const loadBook=useCallback(async(book:BookEntry)=>{
   if(book.file)return book;
   if(book.format==="print")throw new Error("This is a printed book. Request a copy from the library.");
-  // The bundled PDF has a service-worker copy and streams directly.
-  if(book.id===featuredBook.id)return {...book,url:featuredBook.url};
+  // The Toyota Way streams page by page through the signed-in book address (it is licensed, so not for guests).
+  if(book.id===featuredBook.id&&person.current&&!book.lending)return {...book,url:featuredBook.url};
   const id=person.current?.id,publicFile=!!book.url?.startsWith("/books/");
   // Guests open built-in books by their public address; PDFs stream, EPUBs are read whole.
   if(!id&&(!publicFile||book.format==="pdf"))return book;

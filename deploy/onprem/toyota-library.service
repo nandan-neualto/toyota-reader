@@ -1,0 +1,32 @@
+# systemd service for the Toyota employee library.
+# Install: sudo cp toyota-library.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now toyota-library
+[Unit]
+Description=Toyota employee library
+Wants=network-online.target postgresql.service
+After=network-online.target postgresql.service
+
+[Service]
+Type=simple
+User=toyota-library
+Group=toyota-library
+WorkingDirectory=/srv/toyota-library/app
+EnvironmentFile=/etc/toyota-library/library.env
+ExecStart=/usr/bin/node server/library-server.mjs
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+
+# Hardening: the library only writes book files; everything else is read-only to it.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/toyota-library/books
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

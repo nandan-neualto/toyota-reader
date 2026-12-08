@@ -130,3 +130,10 @@
   .staff-pick img, .staff-pick-placeholder { width: 112px; }
 }
 @media (prefers-reduced-motion: reduce) { .staff-pick img { transition: none; } .staff-pick:hover img { transform: none; } }
+
+/* Upload: why Toyota may share the books */
+.upload-rights { display: grid; gap: 10px; margin: 4px 0 12px; }
+.upload-rights label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.upload-rights input:not([type="checkbox"]) { min-height: 42px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 14px; }
+.upload-rights .upload-rights-check { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; font-size: 14px; line-height: 1.4; }
+.upload-rights .upload-rights-check input { width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; }

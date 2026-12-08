@@ -40,7 +40,7 @@ test('lending on the server', async t => {
     await t.test('a book is free to read until an administrator lends it; built-in books cannot be lent', async () => {
       assert.equal((await request(`/api/books/${book.id}/file`, { cookie: a })).status, 200);
       assert.equal((await lendingOf(a, book.id)), undefined);
-      assert.equal((await request('/api/admin/lending/toyota-way-continuous-improvement', { method: 'PUT', cookie: admin, body: { copies: 1, loanDays: 14 } })).status, 400);
+      assert.equal((await request('/api/admin/lending/my-life-and-work', { method: 'PUT', cookie: admin, body: { copies: 1, loanDays: 14 } })).status, 400, 'public-domain built-in books are free to read');
       assert.equal((await request(`/api/admin/lending/${book.id}`, { method: 'PUT', cookie: a, body: { copies: 1, loanDays: 14 } })).status, 403);
       const set = await request(`/api/admin/lending/${book.id}`, { method: 'PUT', cookie: admin, body: { copies: 1, loanDays: 14, licence: 'One-user licence from the publisher' } });
       assert.equal(set.status, 200);

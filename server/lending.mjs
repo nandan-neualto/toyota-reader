@@ -152,7 +152,7 @@ export function createLending({ db, now, fail, audit, settleEvery = 30000 }) {
   async function setPolicy(admin, bookId, input) {
     const [book] = await db.query('SELECT id,title,format,source_url FROM library_books WHERE id=$1', [bookId]);
     if (!book) fail(404, 'Book unavailable.');
-    if (book.source_url) fail(400, 'Built-in public-domain books are free for everyone to read, so they cannot be lent.');
+    if (book.source_url?.startsWith('/books/library/')) fail(400, 'Built-in public-domain books are free for everyone to read, so they cannot be lent.');
     const policy = clean(input, book.format === 'print' ? 'print' : 'digital');
     await db.transaction(async q => {
       await q(`INSERT INTO library_lending(book_id,kind,copies,loan_days,location,licence,updated_at) VALUES($1,$2,$3,$4,$5,$6,$7)

@@ -167,6 +167,53 @@ test('bundled public-domain books', async t => {
     }
   });
 
+  await t.test('The Toyota Way is licensed: employees only, streamed page by page, and moved from the old public file', async () => {
+    assert.equal(existsSync(new URL('../public/books/toyota-way-continuous-improvement.pdf', import.meta.url)), false, 'not a public file');
+    const pdf = readFileSync(new URL('../server/private-books/toyota-way-continuous-improvement.pdf', import.meta.url));
+    const directory = mkdtempSync(join(tmpdir(), 'toyota-private-test-'));
+    const config = { sqlitePath: join(directory, 'library.sqlite'), adminId: 'PRIVATE-ADMIN', adminPin: 'private-admin-passphrase', production: false, ebookConvert: false, bundledBooks: [] };
+    let app = await createLibraryServer(config);
+    // A library created before the change still points at the old public file.
+    await app.db.query("UPDATE library_books SET source_url='/books/toyota-way-continuous-improvement.pdf' WHERE id='toyota-way-continuous-improvement'");
+    await app.close();
+    app = await createLibraryServer(config);
+    await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
+    const base = 'http://127.0.0.1:' + app.server.address().port, address = base + '/api/books/toyota-way-continuous-improvement/file';
+    try {
+      assert.equal((await app.db.query("SELECT source_url FROM library_books WHERE id='toyota-way-continuous-improvement'"))[0].source_url, 'private:toyota-way-continuous-improvement.pdf');
+      assert.equal((await fetch(address)).status, 401, 'guests and the public cannot download it');
+      const cookie = (await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ employeeId: 'PRIVATE-ADMIN', pin: 'private-admin-passphrase' }) })).headers.get('set-cookie').split(';')[0];
+      const part = await fetch(address, { headers: { cookie, range: 'bytes=0-99' } });
+      assert.equal(part.status, 206);
+      assert.deepEqual(Buffer.from(await part.arrayBuffer()), pdf.subarray(0, 100));
+      const catalog = (await (await fetch(base + '/api/catalog', { headers: { cookie } })).json()).books;
+      assert.equal(catalog.find(book => book.id === 'toyota-way-continuous-improvement').builtIn, undefined, 'it can be lent like any licensed book');
+      assert.equal((await (await fetch(base + '/api/library/built-in')).json()).books.length, 0);
+    } finally {
+      await app.close();
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  await t.test('LIBRARY_PREFETCH_BOOKS=all copies the whole catalogue in the background', async () => {
+    const epub = sampleEpub();
+    const mirror = createServer((req, res) => { res.writeHead(200); res.end(epub); });
+    await new Promise(resolve => mirror.listen(0, '127.0.0.1', resolve));
+    const list = [1, 2, 3, 4].map(n => ({ id: `all-${n}`, title: `All ${n}`, author: 'Test', format: 'epub', language: 'en', category: 'Tests', description: '', url: `/books/library/all-${n}.epub`, digest: `gutenberg-${700 + n}`, addedAt: '1999-01-01T00:00:00.000Z', gutenberg: 700 + n, edition: 'text', ...(n > 1 ? { onDemand: true } : {}) }));
+    const directory = mkdtempSync(join(tmpdir(), 'toyota-prefetch-all-'));
+    const app = await createLibraryServer({ sqlitePath: join(directory, 'library.sqlite'), adminId: 'ALL-ADMIN', adminPin: 'all-admin-passphrase', production: false, ebookConvert: false, bundledBooks: list, remoteSources: ['http://127.0.0.1:' + mirror.address().port], prefetchBooks: true, prefetchMode: 'all', prefetchStart: 10, prefetchDelay: 10 });
+    try {
+      const deadline = Date.now() + 5000;
+      let copied = 0;
+      while (Date.now() < deadline && copied < 4) { await new Promise(resolve => setTimeout(resolve, 50)); copied = Number((await app.db.query('SELECT COUNT(*) AS n FROM library_books WHERE byte_size>0'))[0].n); }
+      assert.equal(copied, 4);
+    } finally {
+      await app.close();
+      await new Promise(resolve => mirror.close(resolve));
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
   await t.test('a large catalogue: batched seeding, a public list for guests, automatic editions and a storage cap', async () => {
     const epub = sampleEpub(), big = Buffer.alloc(3 * 1024 * 1024 + 10, 1), requests = [];
     const mirror = createServer((req, res) => {
@@ -188,8 +235,8 @@ test('bundled public-domain books', async t => {
       const guest = await fetch(base + '/api/library/built-in');
       assert.equal(guest.status, 200);
       const books = (await guest.json()).books;
-      assert.equal(books.length, 251, 'the 250 plus The Toyota Way');
-      assert.equal(books[0].id, 'toyota-way-continuous-improvement');
+      assert.equal(books.length, 250, 'only the public-domain books');
+      assert.equal(books.some(book => book.id === 'toyota-way-continuous-improvement'), false, 'The Toyota Way is for employees only');
       assert.equal(books.find(book => book.id === 'many-7').url, '/books/library/many-7.epub');
       // The illustrated edition is over 3 MB, so the text-only edition is used.
       const first = await fetch(base + '/books/library/many-1.epub');

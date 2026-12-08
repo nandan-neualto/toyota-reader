@@ -5,6 +5,7 @@ import { openDatabase } from '../server/database.mjs';
 import { createBookStore } from '../server/book-storage.mjs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { createHash } from 'node:crypto';
 
 export async function moveBooksToDisk({ databaseUrl = process.env.DATABASE_URL, sqlitePath = process.env.LIBRARY_SQLITE_PATH, directory = process.env.LIBRARY_BOOKS_DIR, log = console.log } = {}) {
   if (!directory) throw new Error('Set LIBRARY_BOOKS_DIR to the folder that should hold the book files.');
@@ -17,7 +18,9 @@ export async function moveBooksToDisk({ databaseUrl = process.env.DATABASE_URL, 
       const [row] = await db.query('SELECT data FROM library_books WHERE id=$1 AND file_key IS NULL', [book.id]);
       if (!row?.data) continue;
       const data = Buffer.from(row.data);
-      const { fileKey } = await store.save(data, book.digest, book.format);
+      // Catalogue copies carry a placeholder digest (gutenberg-N); their files are named by the content's SHA-256.
+      const digest = /^[a-f0-9]{64}$/.test(book.digest) ? book.digest : createHash('sha256').update(data).digest('hex');
+      const { fileKey } = await store.save(data, digest, book.format);
       await db.query('UPDATE library_books SET file_key=$1,data=NULL WHERE id=$2 AND file_key IS NULL', [fileKey, book.id]);
       moved++; bytes += data.length;
       log(`Moved ${moved}/${pending.length}: ${book.title}`);

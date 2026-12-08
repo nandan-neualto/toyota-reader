@@ -74,6 +74,10 @@ Sign in as an administrator and choose **Manage library**.
 
 - Select/drop up to 100 PDFs/EPUBs per batch, at most 50 MB each by default (`LIBRARY_MAX_FILE_MB`, up to 512). When the server has Calibre, MOBI, AZW and AZW3 books are accepted too and converted to EPUB on upload; without it, the upload explains how to convert them first. A progress meter and individual results show processed, successful, waiting and failed files. A failed file does not discard successful uploads. Cancel remaining uploads, remove unsuccessful files or retry the batch; completed files are skipped and identical contents are deduplicated.
 - Assign collection, author and language defaults to each batch. Edit title, author, collection, description, language and availability afterward.
+- **Licence records.** Every upload records why Toyota may share the books:
+  - Uploading needs the box confirming that Toyota owns the books, has a licence that allows sharing them with employees, or that they are out of copyright in India. An optional **Licence or source** note goes with it, for example "50-user licence from the publisher, invoice 1234".
+  - The note can be changed in **Edit details**. It appears in the catalogue CSV export, and only administrators see it.
+  - The activity log records the confirmation with each upload.
 - Covers are created automatically for new uploads: the first page of a PDF, or the cover image inside an EPUB. They are made in the administrator's browser with the reader's own PDF/EPUB engines and stored as small JPEGs; an EPUB without a cover image keeps the designed placeholder. **Create missing covers** does the same for books already in the catalog. Covers are served only to signed-in employees, with long-lived cache headers; a cover that cannot load (for example offline) falls back to the placeholder.
 - Archive and restore books. Archiving hides a book and its download endpoint without deleting its file or employee reading records.
 - Search the catalog and combine availability, collection, format, language and metadata-quality filters. **Needs review** finds books missing a description or using an empty/General collection; the individual metadata filters isolate either case. Sort by title, recently added, reader count or collection. The overview shows total, available and archived books and the number of collections. Browse 25, 50 or 100 books per page; changing filters or page size returns to the first result page.
@@ -136,9 +140,9 @@ Some books have a limited number of copies: e-books Toyota has licensed for lend
 
 ## Built-in books
 
-Besides *The Toyota Way to Continuous Improvement*, the library includes 2,657 public-domain books from Project Gutenberg.
+Besides *The Toyota Way to Continuous Improvement*, the library includes 2,655 public-domain books from Project Gutenberg.
 
-- **Curated (163).** Chosen for their links to Toyota and for employees in India and Japan: manufacturing and management, inventors and engineers, machines and engines, looms and weaving, character and habits, leadership, writing, business, science, Japanese culture, Japanese-language originals, Indian classics, philosophy, classic novels, adventure and mystery, and short stories and poetry. Each has a written description and a designed cover image.
+- **Curated (161).** Chosen for their links to Toyota and for employees in India and Japan: manufacturing and management, inventors and engineers, machines and engines, looms and weaving, character and habits, leadership, writing, business, science, Japanese culture, Japanese-language originals, Indian classics, philosophy, classic novels, adventure and mystery, and short stories and poetry. Each has a written description and a designed cover image.
 - **Wider catalogue (2,494).** Selected from Gutenberg's most-downloaded books (archived "Top 1000" lists from 2023 and 2024), its curated shelves (Harvard Classics, Best Books Ever, Nobel laureates, Classics of Literature), and its engineering, business, economics, mathematics, physics, chemistry and language shelves. They are sorted into collections such as Engineering & technology, History & politics, Biographies & memoirs, Science fiction & fantasy, Children & young readers, and Myths & folklore. Descriptions come from Gutenberg's subject headings, and covers are drawn by the app in the same style as the designed ones.
 - **Left out.** The selection leaves out:
   - magazine issues and split volumes
@@ -146,11 +150,19 @@ Besides *The Toyota Way to Continuous Improvement*, the library includes 2,657 p
   - medical, religious and occult titles
   - duplicate editions
   - titles with offensive language
-- **Copyright.** Every author, translator and editor listed died in 1965 or earlier, which makes the books public domain in India (the author's life plus 60 years) as well as in the United States. Where an illustrator's dates are unknown or later, the text-only edition is used. Translations whose translators are not credited are left out. Check new additions the same way.
-- **Shipped books.** 32 books ship in `public/books/library`; the rest are listed in `lib/bundled-books.json` with a Gutenberg number.
+- **Copyright.** Every author, translator and editor listed died in 1965 or earlier, which makes the books public domain in India (the author's life plus 60 years) as well as in the United States.
+  - Where an illustrator's dates are unknown or later, the text-only edition is used. Translations whose translators are not credited are left out.
+  - *Steam, Steel and Electricity* (James W. Steele) has no recorded death date. It is kept because it was published in 1884, so its author would have had to live past 100 to die after 1965.
+  - *Gas and Oil Engines* (1905) and *Tappet and Dobby Looms* (1926) were withdrawn, because their authors' dates could not be confirmed.
+  - Check new additions the same way.
+- ***The Toyota Way to Continuous Improvement*** is a commercial McGraw-Hill book, not public domain.
+  - It ships in `server/private-books/`, not in `public/`. It is sent only to signed-in employees, through the book address that requires sign-in, and guests don't see it.
+  - Libraries created before this change are moved to the private copy on startup.
+  - Unlike the public-domain books, it can be lent, if Toyota's licence covers a limited number of readers.
+- **Shipped books.** 30 books ship in `public/books/library`; the rest are listed in `lib/bundled-books.json` with a Gutenberg number.
 - **First open.** The first time someone opens a listed book, the server copies it unchanged from an official Project Gutenberg mirror, checks that it is a valid EPUB, and keeps it in library storage (the database, or `LIBRARY_BOOKS_DIR`). The illustrated edition is used when it is 3 MB or less, otherwise the text-only one.
 - **Storage limit.** Copies are kept until they total `LIBRARY_CATALOGUE_CACHE_MB` (default 600 MB). After that, books are passed through from the mirror without being kept. Catalogue copies do not count against the upload storage budget.
-- **Background copying.** In production, the curated books are copied in the background one at a time, starting a minute after startup and retrying failures with a growing delay. The wider catalogue is copied only when opened. Set `LIBRARY_PREFETCH_BOOKS=0` to turn background copying off. `/api/health` reports `catalogue: { copied, total, curated, storedMb }`.
+- **Background copying.** In production, the curated books are copied in the background one at a time, starting a minute after startup and retrying failures with a growing delay. The wider catalogue is copied only when opened, unless `LIBRARY_PREFETCH_BOOKS=all` copies everything ahead (useful on a server whose internet access is limited). Set `LIBRARY_PREFETCH_BOOKS=0` to turn background copying off. `/api/health` reports `catalogue: { copied, total, curated, storedMb }`.
 - **Catalogue updates.** On startup the server adds any built-in book missing from the catalogue, 100 at a time. It never re-adds or overwrites one an administrator has edited or archived, and it archives any built-in book taken off the list.
 - **Guests.** Guests browse the built-in books from `/api/library/built-in`, so the list is not part of the app download. Books and covers load when needed rather than being stored on every device in advance.
 - **Ordering.** Curated books are dated 1 January 2000 and the wider catalogue 1 January 1999. Under "Recently added", uploads come first, then *The Toyota Way* and the curated books, then the rest.
@@ -165,7 +177,15 @@ The library is sized for up to 10,000 books and about 100 employees reading at t
 - **Moving existing books.** After setting `LIBRARY_BOOKS_DIR`, run `npm run library:move-books` with the same `DATABASE_URL` (or `LIBRARY_SQLITE_PATH`). It moves one book at a time and is safe to stop and run again. With PostgreSQL, run `VACUUM FULL library_books;` afterwards to return the freed space to the disk. Back up both the database and the books folder.
 - **MOBI and Kindle books.** Install Calibre on the server. The library finds `ebook-convert` on the PATH, or set `LIBRARY_EBOOK_CONVERT` to its full path (on Windows, for example `C:\Program Files\Calibre2\ebook-convert.exe`). Uploads are converted one at a time, with a three-minute limit each. Books with copy protection (DRM) cannot be converted. A repeated upload of the same MOBI file is recognised before any conversion.
 - **Catalogue.** Catalogue replies larger than 16 KB are compressed with Brotli or gzip, and carry an ETag, so a returning employee whose catalogue has not changed gets a short 304 reply. The offline copy of a very large catalogue keeps shortened descriptions if browser storage runs short.
-- **Health check.** `/api/health` reports the database (`storage`), where book files live (`files`: `database` or `disk`) and whether MOBI conversion is available (`convertsMobi`).
+- **Health check.** `/api/health` reports:
+  - the database (`storage`) and where book files live (`files`: `database` or `disk`)
+  - whether MOBI conversion is available (`convertsMobi`)
+  - the space used by uploaded books (`uploadsMb`)
+  - copies of the built-in books (`catalogue`: `copied`, `total`, `curated` and `storedMb`)
+- **Behind a reverse proxy.** On a server where Caddy or nginx on the same machine forwards requests to the library, set `LIBRARY_TRUST_PROXY=1`.
+  - The library then uses the employee address the proxy adds (`X-Forwarded-For`), so sign-in throttling applies to each person rather than to everyone at once.
+  - The forwarded address is only believed for requests that come from the proxy on the same machine.
+- **On-premise servers.** [deploy/onprem/README.md](deploy/onprem/README.md) installs the library on a Toyota server with PostgreSQL, book files on disk, HTTPS through Caddy, nightly backups and a restore script. [deploy/onprem/migrate-from-render.md](deploy/onprem/migrate-from-render.md) moves an existing library there.
 
 ## Persistent storage and security
 
@@ -173,7 +193,7 @@ The backend uses SQLite locally and PostgreSQL in production with the same schem
 
 Production requires `DATABASE_URL`; first startup also requires `LIBRARY_ADMIN_ID` and `LIBRARY_ADMIN_PIN` (at least 6 characters). Optional `LIBRARY_ADMIN_NAME` names the initial administrator. The production server refuses ephemeral SQLite. PostgreSQL TLS options belong in the connection URL; the app does not disable certificate verification.
 
-Use `render-library.yaml` for the employee backend. The original `render.yaml` retains the legacy static service and sets `LIBRARY_REDIRECT_URL` to forward visitors to the employee library. See `RENDER.md` for the transition. Local commands do not provision cloud resources.
+On a Toyota server, follow `deploy/onprem/README.md`. On Render (the interim host), use `render-library.yaml` for the employee backend. The original `render.yaml` retains the legacy static service and sets `LIBRARY_REDIRECT_URL` to forward visitors to the employee library. See `RENDER.md`. Local commands do not provision cloud resources.
 
 The server sends the app shell with a Content Security Policy (no plug-ins, no framing by other sites, same-origin connections only), plus `Permissions-Policy`, `Cross-Origin-Opener-Policy` and, in production, HSTS. Hashed `/_next/static` bundles are cached for a year as immutable; the app shell, service worker and offline manifest revalidate on every load using ETags. Text assets are compressed with Brotli or gzip once per file version and kept in memory, and book files support byte ranges so PDFs can start rendering before the whole file arrives.
 
@@ -181,7 +201,7 @@ Sessions use hashed random tokens, HttpOnly/SameSite cookies, server-side role c
 
 Signing into a different account in another browser tab clears the previous account from its tab. Saves are bound to that tab's account ID so stale tabs cannot overwrite another employee's progress.
 
-Back up the database regularly. To back up local SQLite, stop the preview and copy `.library-data` (including any WAL files). Browser storage contains offline copies and unsynced changes; clearing it does not remove records already received by the server. Queued changes belong to the account's immutable database ID and only resume syncing when that account signs back in.
+Back up the database regularly: on a Toyota server, `deploy/onprem/backup.sh` saves the database and book files nightly, and `restore.sh` brings them back. To back up local SQLite, stop the preview and copy `.library-data` (including any WAL files). Browser storage contains offline copies and unsynced changes; clearing it does not remove records already received by the server. Queued changes belong to the account's immutable database ID and only resume syncing when that account signs back in.
 
 ## Verification
 

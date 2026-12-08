@@ -3,14 +3,15 @@ import type {LendingSummary} from "./lending.mjs";
 export type BookEntry = {
   id: string; title: string; subtitle?: string; author: string; format: "pdf" | "epub" | "print";
   url?: string; file?: File; cover?: string; pages?: number; language: string;
-  category?: string; description?: string; active?: boolean; bytes?: number; addedAt?: string; personal?: boolean; builtIn?: boolean; lending?: LendingSummary;
+  category?: string; description?: string; active?: boolean; bytes?: number; addedAt?: string; personal?: boolean; builtIn?: boolean; lending?: LendingSummary; licence?: string;
 };
 export const featuredBook: BookEntry = {
   id: "toyota-way-continuous-improvement",
   title: "The Toyota Way to Continuous Improvement",
   subtitle: "Linking Strategy and Operational Excellence to Achieve Superior Performance",
   author: "Jeffrey K. Liker & James K. Franz", format: "pdf",
-  url: "/books/toyota-way-continuous-improvement.pdf",
+  // Licensed, so it is sent only to signed-in employees.
+  url: "/api/books/toyota-way-continuous-improvement/file",
   cover: "/books/toyota-way-cover.jpg", pages: 481, language: "en",
   addedAt: "2026-09-28T00:00:00.000Z", category: "Continuous improvement", description: "Linking Strategy and Operational Excellence to Achieve Superior Performance",
 };

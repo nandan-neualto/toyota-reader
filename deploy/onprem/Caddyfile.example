@@ -1,0 +1,20 @@
+# Caddy in front of the library: HTTPS for employees, forwarding to the library on this machine.
+# Copy to /etc/caddy/Caddyfile, set the address, then: sudo systemctl reload caddy
+#
+# Replace library.toyota.example with the name Toyota IT gives this server.
+
+library.toyota.example {
+	# Use Toyota's certificate if IT issues one:
+	#   tls /etc/caddy/certs/library.crt /etc/caddy/certs/library.key
+	# Otherwise Caddy's own certificate authority; install its root certificate on employee devices
+	# (sudo caddy trust, then distribute /var/lib/caddy/.local/share/caddy/pki/authorities/local/root.crt).
+	tls internal
+
+	# Uploads up to LIBRARY_MAX_FILE_MB, with room to spare.
+	request_body {
+		max_size 120MB
+	}
+
+	# Caddy adds X-Forwarded-For with the employee's address; the library reads it when LIBRARY_TRUST_PROXY=1.
+	reverse_proxy 127.0.0.1:5180
+}

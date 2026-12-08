@@ -3,8 +3,8 @@ import { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { resolve, extname, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { resolve, extname, sep, basename } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
 import { brotliCompress, gzip, constants as zlibConstants } from 'node:zlib';
 import { openDatabase } from './database.mjs';
@@ -28,8 +28,10 @@ const REMOTE_BOOK_LIMIT = 40 * 1024 * 1024;
 const derive = promisify(scrypt), now = () => new Date().toISOString(), gzipAsync = promisify(gzip), brotliAsync = promisify(brotliCompress);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const publicUser = row => ({ id: row.id, employeeId: row.employee_id, name: row.name, role: row.role, active: !!row.active });
-const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at, ...(row.source_url ? { builtIn: true } : {}) });
-const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at,source_url';
+const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at, ...(row.source_url?.startsWith('/books/library/') ? { builtIn: true } : {}) });
+const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at,source_url,licence';
+// Administrators also see the licence or source note recorded for each book.
+const adminBook = row => ({ ...publicBook(row), licence: row.licence || '' });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 function string(value, name, max = 200, required = true) {
   if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(400, `Enter a valid ${name}.`);
@@ -119,6 +121,8 @@ export async function createLibraryServer(options = {}) {
   const staticRoot = resolve(options.staticRoot ?? process.env.LIBRARY_STATIC_ROOT ?? '.next-render');
   const frontendUrl = options.frontendUrl ?? process.env.LIBRARY_FRONTEND_URL;
   const booksRoot = resolve('public');
+  // Licensed books that ship with the app but must not be public live here and are sent only to signed-in employees.
+  const privateRoot = options.privateBooksDirectory ?? fileURLToPath(new URL('./private-books/', import.meta.url));
   const store = createBookStore({ db, directory: options.booksDirectory ?? process.env.LIBRARY_BOOKS_DIR });
   const maxFileBytes = Math.round(Math.min(512, Math.max(1, Number(options.maxFileMb ?? process.env.LIBRARY_MAX_FILE_MB ?? 50) || 50)) * 1024 * 1024);
   const storageLimit = () => Number(process.env.LIBRARY_MAX_BYTES || 1024 * 1024 * 1024);
@@ -139,7 +143,9 @@ export async function createLibraryServer(options = {}) {
       if(!options.sqlitePath&&!process.env.LIBRARY_SQLITE_PATH&&!databaseUrl)writeFileSync('.library-data/local-admin.txt',`Toyota local library administrator\nEmployee ID: ${id}\nPIN: ${password}\n\nThis file is ignored by Git. Change the PIN from your account after signing in.\n`,{mode:0o600});
     }
   }
-  await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,481,$11) ON CONFLICT DO NOTHING`, ['toyota-way-continuous-improvement','The Toyota Way to Continuous Improvement','Jeffrey K. Liker & James K. Franz','Continuous improvement','Linking Strategy and Operational Excellence to Achieve Superior Performance','en','pdf','bundled-toyota-way','/books/toyota-way-continuous-improvement.pdf','/books/toyota-way-cover.jpg',now()]);
+  await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,481,$11) ON CONFLICT DO NOTHING`, ['toyota-way-continuous-improvement','The Toyota Way to Continuous Improvement','Jeffrey K. Liker & James K. Franz','Continuous improvement','Linking Strategy and Operational Excellence to Achieve Superior Performance','en','pdf','bundled-toyota-way','private:toyota-way-continuous-improvement.pdf','/books/toyota-way-cover.jpg',now()]);
+  // Libraries created before it became employees-only pointed at the old public file.
+  await db.query("UPDATE library_books SET source_url='private:toyota-way-continuous-improvement.pdf' WHERE id='toyota-way-continuous-improvement' AND source_url='/books/toyota-way-continuous-improvement.pdf'");
   const catalogBooks = options.bundledBooks ?? bundledBooks, bundledById = new Map(catalogBooks.map(book => [book.id, book]));
   const remoteSources = options.remoteSources ?? GUTENBERG_MIRRORS, remoteTimeout = options.remoteTimeout ?? 120000;
   // Copies are kept until they reach this size; after that, books are passed through from the mirror without being kept.
@@ -201,8 +207,9 @@ export async function createLibraryServer(options = {}) {
   // A book that keeps failing is skipped for this run; opening it still tries again.
   let prefetchTimer = null, prefetchStopped = false;
   if (options.prefetchBooks ?? (production && process.env.LIBRARY_PREFETCH_BOOKS !== '0')) {
-    // Only the curated books are copied ahead; the wider catalogue is copied when someone opens a book.
-    const queue = catalogBooks.filter(book => book.gutenberg && !book.onDemand), tries = new Map();
+    // Only the curated books are copied ahead, unless LIBRARY_PREFETCH_BOOKS=all; the rest are copied when someone opens them.
+    const everything = (options.prefetchMode ?? process.env.LIBRARY_PREFETCH_BOOKS) === 'all';
+    const queue = catalogBooks.filter(book => book.gutenberg && (everything || !book.onDemand)), tries = new Map();
     let index = 0, failures = 0;
     const step = async () => {
       if (prefetchStopped) return;
@@ -244,7 +251,7 @@ export async function createLibraryServer(options = {}) {
   }
   const lending = createLending({ db, now, fail, audit, settleEvery: options.lendingSettleMs ?? 30000 });
   // Catalogue entries carry each lendable book's availability.
-  const withLending = async rows => { const lent = await lending.summaries(); return rows.map(row => { const book = publicBook(row); return lent.has(book.id) ? { ...book, lending: lent.get(book.id) } : book; }); };
+  const withLending = async (rows, map = publicBook) => { const lent = await lending.summaries(); return rows.map(row => { const book = map(row); return lent.has(book.id) ? { ...book, lending: lent.get(book.id) } : book; }); };
   const cleanup = setInterval(() => { for (const [key, value] of attempts) if (Date.now() > value.until) attempts.delete(key); void db.query('DELETE FROM library_sessions WHERE expires_at<$1', [now()]).catch(() => {}); void db.query('DELETE FROM library_audit WHERE at<$1', [new Date(Date.now() - 400 * 86400000).toISOString()]).catch(() => {}); void lending.settleAll(true).catch(() => {}); }, 60000); cleanup.unref();
   async function authenticate(req) {
     const token = /(?:^|;\s*)toyota_library=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
@@ -264,11 +271,12 @@ export async function createLibraryServer(options = {}) {
       if (path === '/api/health' && method === 'GET') {
         // How many catalogue books have been copied from Project Gutenberg so far.
         const [copied] = await db.query("SELECT COUNT(*) AS total,COALESCE(SUM(byte_size),0) AS bytes FROM library_books WHERE digest LIKE 'gutenberg-%' AND byte_size>0");
+        const [uploaded] = await db.query("SELECT COALESCE(SUM(byte_size),0) AS bytes FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
         const remote = catalogBooks.filter(book => book.gutenberg);
-        return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert, catalogue: { copied: Number(copied.total), total: remote.length, curated: remote.filter(book => !book.onDemand).length, storedMb: Math.round(Number(copied.bytes) / 104857.6) / 10 } });
+        return send(res, 200, { ok: true, storage: db.kind, files: store.mode, convertsMobi: !!convert, uploadsMb: Math.round(Number(uploaded.bytes) / 104857.6) / 10, catalogue: { copied: Number(copied.total), total: remote.length, curated: remote.filter(book => !book.onDemand).length, storedMb: Math.round(Number(copied.bytes) / 104857.6) / 10 } });
       }
       if (path === '/api/library/built-in' && method === 'GET') {
-        const rows = await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 AND source_url IS NOT NULL ORDER BY created_at DESC,title`);
+        const rows = await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 AND source_url LIKE '/books/library/%' ORDER BY created_at DESC,title`);
         return send(res, 200, { books: rows.map(row => ({ ...publicBook(row), url: row.source_url })) }, {}, { etag: true });
       }
       const libraryFile = /^\/books\/library\/([\w-]+)\.epub$/.exec(path), remote = libraryFile && bundledById.get(libraryFile[1]);
@@ -361,6 +369,7 @@ export async function createLibraryServer(options = {}) {
         if (book.format === 'print') fail(404,'This is a printed book. Request a copy from the library.');
         if (!await lending.canRead(user,book.id)) fail(403,'Borrow this book to read it. Every copy may already be on loan.');
         if (bundledById.get(book.id)?.gutenberg) return await sendRemote(req,res,bundledById.get(book.id));
+        if (book.source_url?.startsWith('private:')) return await serveFile(req,res,resolve(privateRoot,basename(book.source_url.slice(8))),{type:BOOK_TYPES[book.format],privateFile:true});
         if (book.source_url) return await serveFile(req,res,resolve(booksRoot,'.'+book.source_url),{type:BOOK_TYPES[book.format],privateFile:true});
         return await store.send(req,res,book);
       }
@@ -375,7 +384,7 @@ export async function createLibraryServer(options = {}) {
       if (!path.startsWith('/api/admin/')) fail(404,'Page unavailable.');
       if (user.role !== 'admin') fail(403,'Library administrator access is required.');
       if (path === '/api/admin/books' && method === 'GET') {
-        const books=await withLending(await db.query(`SELECT ${bookColumns} FROM library_books ORDER BY created_at DESC,title`));
+        const books=await withLending(await db.query(`SELECT ${bookColumns} FROM library_books ORDER BY created_at DESC,title`),adminBook);
         const [uploaded]=await db.query("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
         const started=db.kind==='postgres'?"(record::jsonb ->> 'started')='true'":"json_extract(record,'$.started')=1";
         const usage=await db.query('SELECT book_id,COUNT(*) AS readers FROM library_reading WHERE '+started+' GROUP BY book_id');
@@ -386,7 +395,7 @@ export async function createLibraryServer(options = {}) {
         if(!['pdf','epub',...CONVERTIBLE].includes(extension))fail(400,'Choose PDF, EPUB or MOBI files.');
         if(CONVERTIBLE.includes(extension)&&!convert)fail(415,'MOBI and Kindle books need converting to EPUB first. Install Calibre on the library server to convert them automatically, or convert the book with Calibre and upload the EPUB.');
         let bytes=await body(req,maxFileBytes,true);
-        const category=string(url.searchParams.get('category')||'General','category',80), author=string(url.searchParams.get('author')||'Toyota library','author',200), language=string(url.searchParams.get('language')||'en','language',30);
+        const category=string(url.searchParams.get('category')||'General','category',80), author=string(url.searchParams.get('author')||'Toyota library','author',200), language=string(url.searchParams.get('language')||'en','language',30), licence=string(url.searchParams.get('licence')||'','licence note',500,false), rightsConfirmed=url.searchParams.get('confirm')==='1';
         // The digest of the uploaded file finds repeats before any conversion work.
         const digest=hash(bytes);
         const [existing]=await db.query('SELECT '+bookColumns+' FROM library_books WHERE digest=$1',[digest]);
@@ -403,20 +412,20 @@ export async function createLibraryServer(options = {}) {
             const [old]=await q('SELECT '+bookColumns+' FROM library_books WHERE digest=$1',[digest]); if(old) return {book:publicBook(old),duplicate:true};
             const [used]=await q("SELECT COALESCE(SUM(byte_size),0) AS total FROM library_books WHERE digest NOT LIKE 'gutenberg-%'");
             if(Number(used.total)+bytes.length>storageLimit()) fail(413,'The library storage limit is reached. Increase LIBRARY_MAX_BYTES after checking the free space on the server.');
-            await q('INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,file_key,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,$10,$11,$12)',[id,title,author,category,'',language,format,digest,bytes.length,stored.data,stored.fileKey,now()]);
+            await q('INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,file_key,created_at,licence) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,$9,$10,$11,$12,$13)',[id,title,author,category,'',language,format,digest,bytes.length,stored.data,stored.fileKey,now(),licence]);
             const [row]=await q('SELECT '+bookColumns+' FROM library_books WHERE id=$1',[id]); return {book:publicBook(row),duplicate:false,converted};
           });
         }catch(error){await store.discard(stored.fileKey);throw error;}
         if(result.duplicate)await store.discard(stored.fileKey);
-        else await audit(user,'book.add',result.book.title,format.toUpperCase()+(converted?', converted from '+extension.toUpperCase():''));
+        else await audit(user,'book.add',result.book.title,format.toUpperCase()+(converted?', converted from '+extension.toUpperCase():'')+(rightsConfirmed?' · right to share confirmed':'')+(licence?' · '+licence:''));
         return send(res,result.duplicate?200:201,result);
       }
       const edit=/^\/api\/admin\/books\/([\w-]+)$/.exec(path);
       if(edit&&method==='PUT') {
-        const input=await body(req); const [old]=await db.query('SELECT id,title,author,category,description,language,active FROM library_books WHERE id=$1',[edit[1]]); if(!old)fail(404,'Book unavailable.');
-        const next={title:string(input.title,'title'),author:string(input.author,'author'),category:string(input.category,'category',80),description:string(input.description??'','description',3000,false),language:string(input.language,'language',30),active:input.active===false?0:1};
-        await db.query('UPDATE library_books SET title=$1,author=$2,category=$3,description=$4,language=$5,active=$6 WHERE id=$7',[next.title,next.author,next.category,next.description,next.language,next.active,edit[1]]);
-        const changed=['title','author','category','description','language'].filter(key=>next[key]!==old[key]);
+        const input=await body(req); const [old]=await db.query('SELECT id,title,author,category,description,language,active,licence FROM library_books WHERE id=$1',[edit[1]]); if(!old)fail(404,'Book unavailable.');
+        const next={title:string(input.title,'title'),author:string(input.author,'author'),category:string(input.category,'category',80),description:string(input.description??'','description',3000,false),language:string(input.language,'language',30),active:input.active===false?0:1,licence:input.licence===undefined?(old.licence||''):string(input.licence,'licence note',500,false)};
+        await db.query('UPDATE library_books SET title=$1,author=$2,category=$3,description=$4,language=$5,active=$6,licence=$7 WHERE id=$8',[next.title,next.author,next.category,next.description,next.language,next.active,next.licence,edit[1]]);
+        const changed=['title','author','category','description','language','licence'].filter(key=>next[key]!==(key==='licence'?old.licence||'':old[key]));
         if(next.active!==Number(old.active))await audit(user,next.active?'book.restore':'book.archive',next.title);
         if(changed.length)await audit(user,'book.edit',next.title,'Changed '+changed.join(', '));
         return send(res,200,{ok:true});

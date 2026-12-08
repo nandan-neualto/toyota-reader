@@ -107,3 +107,12 @@ test('only Render trusts a valid edge client address for sign-in throttling',()=
  assert.equal(clientAddress({...request,headers:{'cf-connecting-ip':'2001:db8::1'}},true),'2001:db8::1');
  assert.equal(clientAddress({...request,headers:{}},true),'127.0.0.1');
 });
+
+test('on a server behind a local proxy, LIBRARY_TRUST_PROXY uses the address the proxy added',()=>{
+ const viaProxy={headers:{'x-forwarded-for':'10.0.0.9, 192.168.4.21'},socket:{remoteAddress:'127.0.0.1'}};
+ assert.equal(clientAddress(viaProxy,false,false),'127.0.0.1','off by default');
+ assert.equal(clientAddress(viaProxy,false,true),'192.168.4.21','the right-most entry is the one the proxy added');
+ assert.equal(clientAddress({...viaProxy,socket:{remoteAddress:'::ffff:127.0.0.1'}},false,true),'192.168.4.21');
+ assert.equal(clientAddress({...viaProxy,socket:{remoteAddress:'192.168.4.50'}},false,true),'192.168.4.50','a direct client cannot pretend to be someone else');
+ assert.equal(clientAddress({...viaProxy,headers:{'x-forwarded-for':'not-an-address'}},false,true),'127.0.0.1');
+});

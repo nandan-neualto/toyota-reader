@@ -10,6 +10,7 @@ import { createLibraryServer } from '../server/library-server.mjs';
 import { bookFileKey, parseRange } from '../server/book-storage.mjs';
 import { isMobi } from '../server/ebook-convert.mjs';
 import { moveBooksToDisk } from './move-books-to-disk.mjs';
+import { openDatabase } from '../server/database.mjs';
 import { samplePdf, sampleEpub } from './library-fixtures.mjs';
 
 const ADMIN = { adminId: 'LIB-ADMIN', adminPin: 'test-admin-passphrase', production: false };
@@ -160,14 +161,21 @@ test('existing database books move to disk and still open', async () => {
   const ids = [(await session.upload('Move me.pdf', pdf)).data.book.id, (await session.upload('Move me.epub', epub)).data.book.id];
   await session.app.close();
   try {
+    // A catalogue copy stored in the database has a placeholder digest; it moves too, named by its content.
+    const copy = sampleEpub();
+    const legacy = await openDatabase({ sqlitePath });
+    await legacy.query("INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,created_at) VALUES('copied-classic','Copied classic','Test','Tests','','en','epub',1,'gutenberg-999999901',$1,$2,$3)", [copy.length, copy, new Date().toISOString()]);
+    await legacy.close();
+    ids.push('copied-classic');
     const result = await moveBooksToDisk({ sqlitePath, directory: books, log: () => {} });
-    assert.equal(result.moved, 2); assert.equal(result.bytes, pdf.length + epub.length);
+    assert.equal(result.moved, 3); assert.equal(result.bytes, pdf.length + epub.length + copy.length);
     assert.equal((await moveBooksToDisk({ sqlitePath, directory: books, log: () => {} })).moved, 0, 'running it again changes nothing');
     session = await start({ sqlitePath, booksDirectory: books, ebookConvert: false });
-    const rows = await session.app.db.query('SELECT id,data,file_key FROM library_books WHERE id IN ($1,$2)', ids);
+    const rows = await session.app.db.query('SELECT id,data,file_key FROM library_books WHERE id IN ($1,$2,$3)', ids);
     assert.ok(rows.every(row => row.data === null && row.file_key));
     assert.deepEqual(Buffer.from(await (await session.call('/api/books/' + ids[0] + '/file')).arrayBuffer()), pdf);
     assert.deepEqual(Buffer.from(await (await session.call('/api/books/' + ids[1] + '/file')).arrayBuffer()), epub);
+    assert.match(rows.find(row => row.id === 'copied-classic').file_key, /^[a-f0-9]{2}\/[a-f0-9]{64}\.epub$/);
     await session.app.close();
   } finally { rmSync(folder, { recursive: true, force: true }); }
 });
