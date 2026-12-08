@@ -167,28 +167,18 @@ test('bundled public-domain books', async t => {
     }
   });
 
-  await t.test('The Toyota Way is licensed: employees only, streamed page by page, and moved from the old public file', async () => {
-    assert.equal(existsSync(new URL('../public/books/toyota-way-continuous-improvement.pdf', import.meta.url)), false, 'not a public file');
-    const pdf = readFileSync(new URL('../server/private-books/toyota-way-continuous-improvement.pdf', import.meta.url));
-    const directory = mkdtempSync(join(tmpdir(), 'toyota-private-test-'));
-    const config = { sqlitePath: join(directory, 'library.sqlite'), adminId: 'PRIVATE-ADMIN', adminPin: 'private-admin-passphrase', production: false, ebookConvert: false, bundledBooks: [] };
+  await t.test('The Toyota Way is not in the library: no file, not seeded, and archived where it was listed', async () => {
+    for (const path of ['../public/books/toyota-way-continuous-improvement.pdf', '../server/private-books/toyota-way-continuous-improvement.pdf', '../public/books/toyota-way-cover.jpg']) assert.equal(existsSync(new URL(path, import.meta.url)), false, path);
+    const directory = mkdtempSync(join(tmpdir(), 'toyota-removed-test-'));
+    const config = { sqlitePath: join(directory, 'library.sqlite'), adminId: 'REMOVED-ADMIN', adminPin: 'removed-admin-passphrase', production: false, ebookConvert: false, bundledBooks: [] };
     let app = await createLibraryServer(config);
-    // A library created before the change still points at the old public file.
-    await app.db.query("UPDATE library_books SET source_url='/books/toyota-way-continuous-improvement.pdf' WHERE id='toyota-way-continuous-improvement'");
-    await app.close();
-    app = await createLibraryServer(config);
-    await new Promise(resolve => app.server.listen(0, '127.0.0.1', resolve));
-    const base = 'http://127.0.0.1:' + app.server.address().port, address = base + '/api/books/toyota-way-continuous-improvement/file';
     try {
-      assert.equal((await app.db.query("SELECT source_url FROM library_books WHERE id='toyota-way-continuous-improvement'"))[0].source_url, 'private:toyota-way-continuous-improvement.pdf');
-      assert.equal((await fetch(address)).status, 401, 'guests and the public cannot download it');
-      const cookie = (await fetch(base + '/api/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ employeeId: 'PRIVATE-ADMIN', pin: 'private-admin-passphrase' }) })).headers.get('set-cookie').split(';')[0];
-      const part = await fetch(address, { headers: { cookie, range: 'bytes=0-99' } });
-      assert.equal(part.status, 206);
-      assert.deepEqual(Buffer.from(await part.arrayBuffer()), pdf.subarray(0, 100));
-      const catalog = (await (await fetch(base + '/api/catalog', { headers: { cookie } })).json()).books;
-      assert.equal(catalog.find(book => book.id === 'toyota-way-continuous-improvement').builtIn, undefined, 'it can be lent like any licensed book');
-      assert.equal((await (await fetch(base + '/api/library/built-in')).json()).books.length, 0);
+      assert.equal((await app.db.query("SELECT COUNT(*) AS n FROM library_books WHERE id='toyota-way-continuous-improvement'"))[0].n, 0, 'a new library does not list it');
+      // A library that listed it before keeps employees' reading records but archives the book.
+      await app.db.query("INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,created_at) VALUES('toyota-way-continuous-improvement','The Toyota Way','Liker','Continuous improvement','','en','pdf',1,'bundled-toyota-way',0,NULL,'/books/toyota-way-continuous-improvement.pdf',$1)", [new Date().toISOString()]);
+      await app.close();
+      app = await createLibraryServer(config);
+      assert.equal(Number((await app.db.query("SELECT active FROM library_books WHERE id='toyota-way-continuous-improvement'"))[0].active), 0);
     } finally {
       await app.close();
       rmSync(directory, { recursive: true, force: true });
@@ -236,7 +226,6 @@ test('bundled public-domain books', async t => {
       assert.equal(guest.status, 200);
       const books = (await guest.json()).books;
       assert.equal(books.length, 250, 'only the public-domain books');
-      assert.equal(books.some(book => book.id === 'toyota-way-continuous-improvement'), false, 'The Toyota Way is for employees only');
       assert.equal(books.find(book => book.id === 'many-7').url, '/books/library/many-7.epub');
       // The illustrated edition is over 3 MB, so the text-only edition is used.
       const first = await fetch(base + '/books/library/many-1.epub');

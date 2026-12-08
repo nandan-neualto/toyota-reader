@@ -1,6 +1,6 @@
 "use client";
 import {useCallback,useEffect,useRef,useState} from "react";
-import {featuredBook,type BookEntry} from "@/lib/catalog";
+import type {BookEntry} from "@/lib/catalog";
 import {api,ApiError,bindEmployee,emptyRecord,readProfile,writeProfile,catalogCache,cachedFile,storeFile,type Employee,type ProfileStore,type ReadingRecord} from "@/lib/employee-library";
 
 import {trackReadingLocation,type ReadingLocation} from "@/lib/reading-progress.mjs";
@@ -70,7 +70,7 @@ export function useEmployeeLibrary(){
    store.current.records=merged;store.current.books=profile.books||catalog.books.filter(book=>!!merged[book.id]);setConflicts({...conflictRef.current});persist();void flush();
   }catch(error){
    if(epoch!==generation.current)return;
-   try{setBooks(catalogCache(employee.id));}catch{setBooks([featuredBook]);}
+   try{setBooks(catalogCache(employee.id));}catch{setBooks([]);}
    setMessage(error instanceof ApiError?error.message:"The library is offline. Downloaded books and local progress remain available.");
   }
  },[publish,persist,flush,loadContent,loadLoans]);
@@ -134,8 +134,6 @@ export function useEmployeeLibrary(){
  const loadBook=useCallback(async(book:BookEntry)=>{
   if(book.file)return book;
   if(book.format==="print")throw new Error("This is a printed book. Request a copy from the library.");
-  // The Toyota Way streams page by page through the signed-in book address (it is licensed, so not for guests).
-  if(book.id===featuredBook.id&&person.current&&!book.lending)return {...book,url:featuredBook.url};
   const id=person.current?.id,publicFile=!!book.url?.startsWith("/books/");
   // Guests open built-in books by their public address; PDFs stream, EPUBs are read whole.
   if(!id&&(!publicFile||book.format==="pdf"))return book;
@@ -144,7 +142,7 @@ export function useEmployeeLibrary(){
   return {...book,file};
  },[]);
  const download=useCallback(async(book:BookEntry)=>{if(!person.current)return;const id=person.current.id,entry=await loadBook(book);let file=entry.file;if(!file){const response=await fetch(entry.url!);if(!response.ok)throw new Error("The book could not be downloaded.");file=new File([await response.blob()],book.title+"."+book.format);}if(person.current?.id!==id)throw new Error("Your account changed before the download finished. Try again after signing in.");await storeFile(id,book.id,file);},[loadBook]);
- // Guests browse the built-in books listed by the server; offline, they still have The Toyota Way.
+ // Guests browse the built-in books listed by the server.
  const startGuest=useCallback(async()=>{setGuest(true);try{const result=await api<{books:BookEntry[]}>("/api/library/built-in");if(!person.current)setBooks(result.books);}catch{}},[]);
  return {user,checking,closing,guest,setGuest,startGuest,content,setContent,loans,borrow,returnLoan,renewLoan,cancelLoan,markLoanSeen,books,historyBooks,records,pendingCount,syncing,deviceSaved,message,conflicts,login,logout,update,recordLocation,recordReadingTime,flush,refresh,resolveConflict,loadBook,download};
 }

@@ -3,8 +3,8 @@ import { randomBytes, randomUUID, createHash, scrypt, timingSafeEqual } from 'no
 import { promisify } from 'node:util';
 import { createReadStream, readFileSync, writeFileSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
-import { resolve, extname, sep, basename } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve, extname, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Readable } from 'node:stream';
 import { brotliCompress, gzip, constants as zlibConstants } from 'node:zlib';
 import { openDatabase } from './database.mjs';
@@ -121,8 +121,6 @@ export async function createLibraryServer(options = {}) {
   const staticRoot = resolve(options.staticRoot ?? process.env.LIBRARY_STATIC_ROOT ?? '.next-render');
   const frontendUrl = options.frontendUrl ?? process.env.LIBRARY_FRONTEND_URL;
   const booksRoot = resolve('public');
-  // Licensed books that ship with the app but must not be public live here and are sent only to signed-in employees.
-  const privateRoot = options.privateBooksDirectory ?? fileURLToPath(new URL('./private-books/', import.meta.url));
   const store = createBookStore({ db, directory: options.booksDirectory ?? process.env.LIBRARY_BOOKS_DIR });
   const maxFileBytes = Math.round(Math.min(512, Math.max(1, Number(options.maxFileMb ?? process.env.LIBRARY_MAX_FILE_MB ?? 50) || 50)) * 1024 * 1024);
   const storageLimit = () => Number(process.env.LIBRARY_MAX_BYTES || 1024 * 1024 * 1024);
@@ -143,9 +141,8 @@ export async function createLibraryServer(options = {}) {
       if(!options.sqlitePath&&!process.env.LIBRARY_SQLITE_PATH&&!databaseUrl)writeFileSync('.library-data/local-admin.txt',`Toyota local library administrator\nEmployee ID: ${id}\nPIN: ${password}\n\nThis file is ignored by Git. Change the PIN from your account after signing in.\n`,{mode:0o600});
     }
   }
-  await db.query(`INSERT INTO library_books(id,title,author,category,description,language,format,active,digest,byte_size,data,source_url,cover,pages,created_at) VALUES($1,$2,$3,$4,$5,$6,$7,1,$8,0,NULL,$9,$10,481,$11) ON CONFLICT DO NOTHING`, ['toyota-way-continuous-improvement','The Toyota Way to Continuous Improvement','Jeffrey K. Liker & James K. Franz','Continuous improvement','Linking Strategy and Operational Excellence to Achieve Superior Performance','en','pdf','bundled-toyota-way','private:toyota-way-continuous-improvement.pdf','/books/toyota-way-cover.jpg',now()]);
-  // Libraries created before it became employees-only pointed at the old public file.
-  await db.query("UPDATE library_books SET source_url='private:toyota-way-continuous-improvement.pdf' WHERE id='toyota-way-continuous-improvement' AND source_url='/books/toyota-way-continuous-improvement.pdf'");
+  // The Toyota Way, a commercial book, was removed; libraries that still list it archive it (reading records stay).
+  await db.query("UPDATE library_books SET active=0 WHERE id='toyota-way-continuous-improvement' AND active=1");
   const catalogBooks = options.bundledBooks ?? bundledBooks, bundledById = new Map(catalogBooks.map(book => [book.id, book]));
   const remoteSources = options.remoteSources ?? GUTENBERG_MIRRORS, remoteTimeout = options.remoteTimeout ?? 120000;
   // Copies are kept until they reach this size; after that, books are passed through from the mirror without being kept.
@@ -369,7 +366,6 @@ export async function createLibraryServer(options = {}) {
         if (book.format === 'print') fail(404,'This is a printed book. Request a copy from the library.');
         if (!await lending.canRead(user,book.id)) fail(403,'Borrow this book to read it. Every copy may already be on loan.');
         if (bundledById.get(book.id)?.gutenberg) return await sendRemote(req,res,bundledById.get(book.id));
-        if (book.source_url?.startsWith('private:')) return await serveFile(req,res,resolve(privateRoot,basename(book.source_url.slice(8))),{type:BOOK_TYPES[book.format],privateFile:true});
         if (book.source_url) return await serveFile(req,res,resolve(booksRoot,'.'+book.source_url),{type:BOOK_TYPES[book.format],privateFile:true});
         return await store.send(req,res,book);
       }

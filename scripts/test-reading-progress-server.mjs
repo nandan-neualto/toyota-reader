@@ -47,7 +47,7 @@ test('account coverage stays private, compatible and persistent through catalogu
    const stale=await request('/api/reading/'+book.id,{method:'PUT',cookie:alice,body:{...input,mutationId:'stale-after-archive'}});assert.equal(stale.status,409);
    assert.equal((await request('/api/reading/'+book.id,{method:'PUT',body:input})).status,401);
    assert.equal((await request('/api/reading/not-a-book',{method:'PUT',cookie:alice,body:input})).status,404);
-   const activeId='toyota-way-continuous-improvement';
+   const activeId='my-life-and-work';
    const active=await request('/api/reading/'+activeId,{method:'PUT',cookie:alice,body:{expectedVersion:0,mutationId:'active-after-archive',record:{page:2,total:481,percent:2/481*100,started:true,readRanges:[[1,2]],furthestPage:2,furthestPercent:2/481*100}}});
    assert.equal(active.status,200);assert.equal(active.data.record.version,1);
    const profile=(await request('/api/profile',{cookie:alice})).data;

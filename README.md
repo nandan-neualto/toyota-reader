@@ -4,9 +4,9 @@ A touchscreen PDF/EPUB library with employee ID + PIN sign-in, account progress,
 
 Built with React and TypeScript for reading and listening on museum kiosks, desktop browsers and mobile screens.
 
-## Included book
+## Included books
 
-The supplied 481-page PDF is bundled at `public/books/toyota-way-continuous-improvement.pdf`. Its cover is rendered from the supplied first page. The original file is unchanged. The book is user-supplied content, not part of the open-source reader licenses.
+The library ships with public-domain books from Project Gutenberg; see `EMPLOYEE_LIBRARY.md` (Built-in books) and `public/licenses/public-domain-books.txt`. Commercial books are not bundled: administrators upload books Toyota has the right to share and record the licence with each one.
 
 ## Run on a kiosk
 

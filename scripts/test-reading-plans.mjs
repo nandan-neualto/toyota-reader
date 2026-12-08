@@ -29,7 +29,7 @@ test('reading plans persist for only their employee account and survive legacy u
   assert.equal((await call('/api/admin/employees',admin,{employees:[{employeeId:'PLAN-A',name:'Reader A',pin:'reader-a-password'},{employeeId:'PLAN-B',name:'Reader B',pin:'reader-b-password'}]})).status,200);
   let alice=(await call('/api/session',null,{employeeId:'PLAN-A',pin:'reader-a-password'})).cookie;
   const bob=(await call('/api/session',null,{employeeId:'PLAN-B',pin:'reader-b-password'})).cookie;
-  const id='toyota-way-continuous-improvement',endpoint='/api/reading/'+id;
+  const id='my-life-and-work',endpoint='/api/reading/'+id;
   const save=(record,expectedVersion,mutationId)=>call(endpoint,alice,{record,expectedVersion,mutationId},'PUT');
   const saved=await save({readLater:true,goalDate:'2027-01-15'},0,'plan-first');
   assert.equal(saved.status,200);assert.equal(saved.data.record.readLater,true);assert.equal(saved.data.record.goalDate,'2027-01-15');assert.equal(saved.data.record.started,false);

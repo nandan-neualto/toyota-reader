@@ -16,7 +16,7 @@ An existing static site cannot change its runtime to Node in place. Create the n
 
 Verify `/api/health` reports `storage: postgres`, sign in with the initial administrator, change its PIN, add an employee, and upload a PDF and EPUB. Confirm progress returns after sign-out/sign-in and after restarting the service. Uploaded files, accounts and reading records live in PostgreSQL and survive web-service redeploys.
 
-Free web services may sleep when idle, making the first sign-in slower. Cold sign-in needs an online connection. Book downloads are private and bypass service-worker caching. Explicit offline downloads use IndexedDB per account; the app itself keeps its offline cache. *The Toyota Way* is licensed, so it is sent only to signed-in employees. Device voices can narrate offline.
+Free web services may sleep when idle, making the first sign-in slower. Cold sign-in needs an online connection. Book downloads are private and bypass service-worker caching. Explicit offline downloads use IndexedDB per account; the app itself keeps its offline cache. Device voices can narrate offline.
 
 The local Cloudflare build remains available with `npm run build` and `npm run start:cloudflare`; the Node gateway presents its frontend and library API on 5180.
 

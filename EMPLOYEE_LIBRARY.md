@@ -140,7 +140,7 @@ Some books have a limited number of copies: e-books Toyota has licensed for lend
 
 ## Built-in books
 
-Besides *The Toyota Way to Continuous Improvement*, the library includes 2,655 public-domain books from Project Gutenberg.
+The library includes 2,655 public-domain books from Project Gutenberg.
 
 - **Curated (161).** Chosen for their links to Toyota and for employees in India and Japan: manufacturing and management, inventors and engineers, machines and engines, looms and weaving, character and habits, leadership, writing, business, science, Japanese culture, Japanese-language originals, Indian classics, philosophy, classic novels, adventure and mystery, and short stories and poetry. Each has a written description and a designed cover image.
 - **Wider catalogue (2,494).** Selected from Gutenberg's most-downloaded books (archived "Top 1000" lists from 2023 and 2024), its curated shelves (Harvard Classics, Best Books Ever, Nobel laureates, Classics of Literature), and its engineering, business, economics, mathematics, physics, chemistry and language shelves. They are sorted into collections such as Engineering & technology, History & politics, Biographies & memoirs, Science fiction & fantasy, Children & young readers, and Myths & folklore. Descriptions come from Gutenberg's subject headings, and covers are drawn by the app in the same style as the designed ones.
@@ -155,17 +155,14 @@ Besides *The Toyota Way to Continuous Improvement*, the library includes 2,655 p
   - *Steam, Steel and Electricity* (James W. Steele) has no recorded death date. It is kept because it was published in 1884, so its author would have had to live past 100 to die after 1965.
   - *Gas and Oil Engines* (1905) and *Tappet and Dobby Looms* (1926) were withdrawn, because their authors' dates could not be confirmed.
   - Check new additions the same way.
-- ***The Toyota Way to Continuous Improvement*** is a commercial McGraw-Hill book, not public domain.
-  - It ships in `server/private-books/`, not in `public/`. It is sent only to signed-in employees, through the book address that requires sign-in, and guests don't see it.
-  - Libraries created before this change are moved to the private copy on startup.
-  - Unlike the public-domain books, it can be lent, if Toyota's licence covers a limited number of readers.
+- ***The Toyota Way to Continuous Improvement*** (a commercial McGraw-Hill book) was removed from the library. Libraries that still list it archive it on startup, and employees' reading records for it stay. To offer it again, buy copies or a licence that allows sharing, then upload it (or lend it) with the licence recorded.
 - **Shipped books.** 30 books ship in `public/books/library`; the rest are listed in `lib/bundled-books.json` with a Gutenberg number.
 - **First open.** The first time someone opens a listed book, the server copies it unchanged from an official Project Gutenberg mirror, checks that it is a valid EPUB, and keeps it in library storage (the database, or `LIBRARY_BOOKS_DIR`). The illustrated edition is used when it is 3 MB or less, otherwise the text-only one.
 - **Storage limit.** Copies are kept until they total `LIBRARY_CATALOGUE_CACHE_MB` (default 600 MB). After that, books are passed through from the mirror without being kept. Catalogue copies do not count against the upload storage budget.
 - **Background copying.** In production, the curated books are copied in the background one at a time, starting a minute after startup and retrying failures with a growing delay. The wider catalogue is copied only when opened, unless `LIBRARY_PREFETCH_BOOKS=all` copies everything ahead (useful on a server whose internet access is limited). Set `LIBRARY_PREFETCH_BOOKS=0` to turn background copying off. `/api/health` reports `catalogue: { copied, total, curated, storedMb }`.
 - **Catalogue updates.** On startup the server adds any built-in book missing from the catalogue, 100 at a time. It never re-adds or overwrites one an administrator has edited or archived, and it archives any built-in book taken off the list.
 - **Guests.** Guests browse the built-in books from `/api/library/built-in`, so the list is not part of the app download. Books and covers load when needed rather than being stored on every device in advance.
-- **Ordering.** Curated books are dated 1 January 2000 and the wider catalogue 1 January 1999. Under "Recently added", uploads come first, then *The Toyota Way* and the curated books, then the rest.
+- **Ordering.** Curated books are dated 1 January 2000 and the wider catalogue 1 January 1999. Under "Recently added", uploads come first, then the curated books, then the rest.
 - **Sources.** Sources and licence notes for the curated books are in `public/licenses/public-domain-books.txt`. Every entry in `lib/bundled-books.json` links to its Gutenberg page.
 
 ## Large libraries

@@ -7,7 +7,7 @@ import {Select,SelectContent,SelectItem,SelectTrigger,SelectValue} from "@/compo
 import {Tabs,TabsList,TabsTrigger} from "@/components/ui/tabs";
 import {Switch} from "@/components/ui/switch";
 import PageScrubber from "./page-scrubber";
-import {featuredBook,type BookEntry,type SearchHit,type SearchRunner,type TocEntry} from "@/lib/catalog";
+import {type BookEntry,type SearchHit,type SearchRunner,type TocEntry} from "@/lib/catalog";
 import {useNarration} from "@/hooks/use-narration";
 import {visitClock} from "@/lib/visit-clock";
 import PDFReader,{type PDFReady} from "./pdf-reader";
@@ -120,12 +120,6 @@ export default function ReadingRoom({library}:{library:EmployeeLibrary}){
   void navigator.serviceWorker.register("/sw.js").then(()=>navigator.serviceWorker.ready).then(reg=>reg.active?.postMessage({type:"CHECK_READY"})).catch(()=>{});
   return()=>navigator.serviceWorker.removeEventListener("message",handle);
  },[]);
- useEffect(()=>{
-  const ctx=(document as unknown as {modelContext?:{registerTool:(tool:unknown,options:unknown)=>Promise<void>}}).modelContext;if(!ctx)return;
-  const life=new AbortController();
-  void Promise.resolve(ctx.registerTool({name:"open_toyota_book",title:"Open Toyota book",description:"Open the supplied Toyota book in the reader at its first page. Does not start audio.",inputSchema:{type:"object",properties:{bookId:{type:"string",enum:[featuredBook.id]}},required:["bookId"],additionalProperties:false},annotations:{readOnlyHint:false},execute(value:unknown){if((value as {bookId?:string})?.bookId!==featuredBook.id)throw new Error("Unknown book");openBook(featuredBook);return{bookId:featuredBook.id,page:1,audioStarted:false};}},{signal:life.signal})).catch(()=>{});
-  return()=>life.abort();
- },[openBook]);
  async function importBook(file?:File){
   if(!file)return;const generation=visitGeneration.current;setError("");setImportBusy(true);setVisitActive(true);touch();
   try{

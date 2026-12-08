@@ -4,8 +4,8 @@ import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {chromium} from 'playwright';
 import {createLibraryServer} from '../server/library-server.mjs';
 import {samplePdf,sampleEpub} from './library-fixtures.mjs';
-// The Toyota Way plus the public-domain classics that ship with the library.
-const builtInBooks=1+JSON.parse(readFileSync(new URL('../lib/bundled-books.json',import.meta.url),'utf8')).length;
+// The public-domain books that ship with the library.
+const builtInBooks=JSON.parse(readFileSync(new URL('../lib/bundled-books.json',import.meta.url),'utf8')).length;
 
 test('employee library browser workflows and landscape/mobile layouts',{timeout:180000},async()=>{
  const app=await createLibraryServer({sqlitePath:':memory:',production:false,adminId:'TESTADMIN',adminPin:'admin-test-passphrase'});
