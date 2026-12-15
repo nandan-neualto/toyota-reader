@@ -1,0 +1,10 @@
+export declare const SERIES_LENGTH: number;
+export declare const TAG_LIMIT: number;
+export declare const TAG_LENGTH: number;
+export declare function cleanSeries(name: unknown, index: unknown): { series: string | null; seriesIndex: number | null };
+export declare function cleanTags(input: unknown): string[];
+export declare function readTags(value: unknown): string[];
+export declare function splitTags(text: string): string[];
+type SeriesBook = { id: string; title: string; series?: string; seriesIndex?: number };
+export declare function seriesBooks<T extends SeriesBook>(books: T[], book: T): T[];
+export declare function nextInSeries<T extends SeriesBook>(books: T[], book: T): T | null;

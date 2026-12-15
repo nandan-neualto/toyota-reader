@@ -1,0 +1,10 @@
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
+export type Highlight = { id: string; cfi?: string; page?: number; start?: number; end?: number; text: string; color: HighlightColor; note: string; createdAt: string };
+export declare const HIGHLIGHT_COLORS: HighlightColor[];
+export declare const HIGHLIGHT_LIMIT: number;
+export declare const HIGHLIGHT_TEXT: number;
+export declare const HIGHLIGHT_NOTE: number;
+export declare function cleanHighlights(input: unknown): Highlight[];
+export declare function sortHighlights(list?: Highlight[]): Highlight[];
+export declare function highlightSegments(text: string, offset: number, highlights?: Highlight[]): { text: string; highlight: Highlight | null }[];
+export declare function paragraphOffsets(text: string): { text: string; offset: number }[];

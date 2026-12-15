@@ -17,7 +17,16 @@ import {cleanActivity} from '../lib/reading-activity.mjs';
 import {cleanContent,defaultContent,renameCollectionContent} from '../lib/library-content.mjs';
 import {summarizeLibrary} from '../lib/library-insights.mjs';
 import {createLending} from './lending.mjs';
+import {createFeedback} from './feedback.mjs';
+import {createNotifications} from './notifications.mjs';
+import {createDiscovery} from './discovery.mjs';
+import {createLists} from './lists.mjs';
+import {NOTICE_TEXT} from '../lib/notifications.mjs';
+import {cleanSeries,cleanTags,readTags} from '../lib/book-metadata.mjs';
+import {cleanHighlights} from '../lib/highlights.mjs';
 import {LENDING_LIMITS} from '../lib/lending.mjs';
+import {cleanLocale} from '../lib/i18n.mjs';
+import {cleanReaderSettings,readReaderSettings} from '../lib/reader-settings.mjs';
 
 // Public-domain books shipped in public/books/library; the reader uses the same list for guests.
 const bundledBooks = JSON.parse(readFileSync(new URL('../lib/bundled-books.json', import.meta.url), 'utf8'));
@@ -27,9 +36,9 @@ export const GUTENBERG_MIRRORS = ['https://gutenberg.pglaf.org/cache/epub', 'htt
 const REMOTE_BOOK_LIMIT = 40 * 1024 * 1024;
 const derive = promisify(scrypt), now = () => new Date().toISOString(), gzipAsync = promisify(gzip), brotliAsync = promisify(brotliCompress);
 const hash = value => createHash('sha256').update(value).digest('hex');
-const publicUser = row => ({ id: row.id, employeeId: row.employee_id, name: row.name, role: row.role, active: !!row.active });
-const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at, ...(row.source_url?.startsWith('/books/library/') ? { builtIn: true } : {}) });
-const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at,source_url,licence';
+const publicUser = row => ({ id: row.id, employeeId: row.employee_id, name: row.name, role: row.role, active: !!row.active, locale: row.locale || null, readerSettings: row.reader_settings ? readReaderSettings(row.reader_settings) : null });
+const publicBook = row => ({ id: row.id, title: row.title, author: row.author, category: row.category, description: row.description, language: row.language, format: row.format, active: !!row.active, bytes: row.byte_size, pages: row.pages || undefined, cover: row.cover || undefined, url: `/api/books/${row.id}/file`, addedAt: row.created_at, ...(row.series ? { series: row.series, ...(row.series_index !== null && row.series_index !== undefined ? { seriesIndex: Number(row.series_index) } : {}) } : {}), ...(readTags(row.tags).length ? { tags: readTags(row.tags) } : {}), ...(row.source_url?.startsWith('/books/library/') ? { builtIn: true } : {}) });
+const bookColumns = 'id,title,author,category,description,language,format,active,byte_size,pages,cover,created_at,source_url,licence,series,series_index,tags';
 // Administrators also see the licence or source note recorded for each book.
 const adminBook = row => ({ ...publicBook(row), licence: row.licence || '' });
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -106,10 +115,12 @@ function cleanRecord(input) {
   if(input.readRanges!==undefined){try{tracking.readRanges=normalizeReadRanges(input.readRanges,total);}catch{fail(400,'Invalid page coverage.');}}
   if(input.furthestPage!==undefined){if(!Number.isInteger(input.furthestPage)||input.furthestPage<0||input.furthestPage>1000000)fail(400,'Invalid furthest page.');tracking.furthestPage=input.furthestPage;}
   if(input.activity!==undefined){try{tracking.activity=cleanActivity(input.activity);}catch{fail(400,'Invalid reading activity.');}}
+  if(input.highlights!==undefined){try{tracking.highlights=cleanHighlights(input.highlights);}catch(error){fail(400,error.message);}}
   if(input.furthestPercent!==undefined){if(!Number.isFinite(input.furthestPercent)||input.furthestPercent<0||input.furthestPercent>100)fail(400,'Invalid furthest progress.');tracking.furthestPercent=input.furthestPercent;}
   return { ...tracking, ...plan, page, total, percent, cfi, started: !!input.started, completed: !!input.completed, favorite: !!input.favorite,
     notes: string(input.notes ?? '', 'notes', 20000, false), bookmarks: bookmarks.map(b => {if(!b||typeof b!=='object')fail(400,'Invalid bookmark.');const cfi=string(b.cfi??'', 'bookmark location',2048,false);if(cfi&&!/^epubcfi\([\s\S]+\)$/.test(cfi))fail(400,'Invalid bookmark location.');return { id: string(b.id, 'bookmark ID', 80), label: string(b.label, 'bookmark label', 160), page: Math.max(1, Math.min(1000000, Math.trunc(Number(b.page) || 1))), cfi };}),
-    lastReadAt: typeof input.lastReadAt === 'string' && Number.isFinite(Date.parse(input.lastReadAt)) ? input.lastReadAt : null };
+    lastReadAt: typeof input.lastReadAt === 'string' && Number.isFinite(Date.parse(input.lastReadAt)) ? input.lastReadAt : null,
+    ...(input.completed && typeof input.completedAt === 'string' && Number.isFinite(Date.parse(input.completedAt)) ? { completedAt: new Date(input.completedAt).toISOString() } : {}) };
 }
 function readingRow(row) { return row ? { ...JSON.parse(row.record), version: row.version, updatedAt: row.updated_at, lastMutationId:row.mutation_id } : { page: 1, total: 0, percent: 0, cfi: '', favorite: false, started: false, completed: false, notes: '', bookmarks: [], version: 0 }; }
 
@@ -246,10 +257,21 @@ export async function createLibraryServer(options = {}) {
     try { await db.query('INSERT INTO library_audit(id,at,actor_id,actor,action,target,detail) VALUES($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), new Date(lastAudit).toISOString(), user.id, `${user.name} (${user.employee_id})`, action, String(target).slice(0, 200), String(detail).slice(0, 500)]); }
     catch (error) { console.error('Library activity log failed:', error.message); }
   }
-  const lending = createLending({ db, now, fail, audit, settleEvery: options.lendingSettleMs ?? 30000 });
-  // Catalogue entries carry each lendable book's availability.
-  const withLending = async (rows, map = publicBook) => { const lent = await lending.summaries(); return rows.map(row => { const book = map(row); return lent.has(book.id) ? { ...book, lending: lent.get(book.id) } : book; }); };
-  const cleanup = setInterval(() => { for (const [key, value] of attempts) if (Date.now() > value.until) attempts.delete(key); void db.query('DELETE FROM library_sessions WHERE expires_at<$1', [now()]).catch(() => {}); void db.query('DELETE FROM library_audit WHERE at<$1', [new Date(Date.now() - 400 * 86400000).toISOString()]).catch(() => {}); void lending.settleAll(true).catch(() => {}); }, 60000); cleanup.unref();
+  const notifications = createNotifications({ db, now, fail });
+  // A copy set aside, or an e-book lent from the waiting list, is announced in the employee's notices.
+  const loanReady = async (q, loanId, kind) => { const [loan] = await q('SELECT l.user_id,b.id,b.title FROM library_loans l JOIN library_books b ON b.id=l.book_id WHERE l.id=$1', [loanId]); if (loan) await notifications.add(q, loan.user_id, 'ready', kind === 'digital' ? NOTICE_TEXT.readyDigital : NOTICE_TEXT.readyPrint, { title: loan.title }, { bookId: loan.id }); };
+  const lending = createLending({ db, now, fail, audit, settleEvery: options.lendingSettleMs ?? 30000, onReady: loanReady });
+  const feedback = createFeedback({ db, now, fail, audit, notify: notifications.notify });
+  const discovery = createDiscovery({ db, now, cacheMs: options.discoveryCacheMs ?? 300000 });
+  const lists = createLists({ db, now, fail, audit, notifications, readingRows: discovery.readingRows });
+  // The reader sends its own calendar day; anything more than a day from the server's is replaced by the server's.
+  const clientDay = url => { const asked = url.searchParams.get('today') || '', serverDay = now().slice(0, 10); return /^\d{4}-\d{2}-\d{2}$/.test(asked) && Math.abs(Date.parse(asked) - Date.parse(serverDay)) <= 86400000 ? asked : serverDay; };
+  // Catalogue entries carry each lendable book's availability and each rated book's average rating.
+  const withLending = async (rows, map = publicBook) => {
+    const [lent, rated] = await Promise.all([lending.summaries(), feedback.ratings()]);
+    return rows.map(row => { const book = map(row); return { ...book, ...(lent.has(book.id) ? { lending: lent.get(book.id) } : {}), ...(rated.has(book.id) ? { rating: rated.get(book.id) } : {}) }; });
+  };
+  const cleanup = setInterval(() => { for (const [key, value] of attempts) if (Date.now() > value.until) attempts.delete(key); void db.query('DELETE FROM library_sessions WHERE expires_at<$1', [now()]).catch(() => {}); void notifications.purge().catch(() => {}); void db.query('DELETE FROM library_audit WHERE at<$1', [new Date(Date.now() - 400 * 86400000).toISOString()]).catch(() => {}); void lending.settleAll(true).catch(() => {}); }, 60000); cleanup.unref();
   async function authenticate(req) {
     const token = /(?:^|;\s*)toyota_library=([a-f0-9]+)/.exec(req.headers.cookie || '')?.[1];
     if (!token) fail(401, 'Sign in to your employee library.');
@@ -274,7 +296,8 @@ export async function createLibraryServer(options = {}) {
       }
       if (path === '/api/library/built-in' && method === 'GET') {
         const rows = await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 AND source_url LIKE '/books/library/%' ORDER BY created_at DESC,title`);
-        return send(res, 200, { books: rows.map(row => ({ ...publicBook(row), url: row.source_url })) }, {}, { etag: true });
+        const rated = await feedback.ratings();
+        return send(res, 200, { books: rows.map(row => ({ ...publicBook(row), url: row.source_url, ...(rated.has(row.id) ? { rating: rated.get(row.id) } : {}) })) }, {}, { etag: true });
       }
       const libraryFile = /^\/books\/library\/([\w-]+)\.epub$/.exec(path), remote = libraryFile && bundledById.get(libraryFile[1]);
       if (remote?.gutenberg && ['GET','HEAD'].includes(method)) {
@@ -319,6 +342,15 @@ export async function createLibraryServer(options = {}) {
       }
       const user = await authenticate(req);
       if (path === '/api/session' && method === 'GET') return send(res,200,{user:publicUser(user)});
+      // The interface language and reading settings follow the employee from one screen to another.
+      if (path === '/api/account/settings' && method === 'PUT') {
+        const input = await body(req), changes = {};
+        if (input.locale !== undefined) { try { changes.locale = cleanLocale(input.locale); } catch (error) { fail(400, error.message); } }
+        if (input.readerSettings !== undefined) { try { changes.reader_settings = JSON.stringify(cleanReaderSettings(input.readerSettings)); } catch (error) { fail(400, error.message); } }
+        for (const [column, value] of Object.entries(changes)) await db.query(`UPDATE library_users SET ${column}=$1 WHERE id=$2`, [value, user.id]);
+        const [fresh] = await db.query('SELECT * FROM library_users WHERE id=$1', [user.id]);
+        return send(res, 200, { user: publicUser(fresh) });
+      }
       if (path === '/api/account/pin' && method === 'PUT') {
         const input = await body(req);
         if (!await verifyPin(String(input.currentPin ?? ''),user.pin_hash)) fail(400,'Your current PIN is incorrect.');
@@ -328,13 +360,58 @@ export async function createLibraryServer(options = {}) {
       }
       if (path === '/api/catalog' && method === 'GET') return send(res,200,{books:await withLending(await db.query(`SELECT ${bookColumns} FROM library_books WHERE active=1 ORDER BY created_at DESC,title`))},{},{etag:true});
       // Lending: an employee's loans, waiting places and copies set aside.
-      if (path === '/api/loans' && method === 'GET') return send(res,200,{loans:await lending.myLoans(user.id),limits:LENDING_LIMITS});
+      if (path === '/api/loans' && method === 'GET') return send(res,200,{loans:await lending.myLoans(user.id),limits:{...LENDING_LIMITS,...await lending.rules()}});
       if (path === '/api/loans' && method === 'POST') { const input=await body(req); await lending.borrow(user,string(input.bookId,'book',120)); return send(res,200,{loans:await lending.myLoans(user.id)}); }
       const loanAction = /^\/api\/loans\/([\w-]+)\/(return|renew|cancel|seen)$/.exec(path);
       if (loanAction && method === 'POST') { await ({return:lending.returnLoan,renew:lending.renew,cancel:lending.cancel,seen:lending.seen})[loanAction[2]](user,loanAction[1]); return send(res,200,{loans:await lending.myLoans(user.id)}); }
+      if (path === '/api/loans/history' && method === 'GET') return send(res,200,{history:await lending.history(user.id)});
+      // Ratings and reviews, suggestions for the library to buy, and the employee's reading goal for the year.
+      const reviewPath = /^\/api\/books\/([\w-]+)\/(reviews|review)$/.exec(path);
+      if (reviewPath?.[2] === 'reviews' && method === 'GET') return send(res,200,await feedback.reviews(user,reviewPath[1]));
+      if (reviewPath?.[2] === 'review' && method === 'PUT') return send(res,200,await feedback.saveReview(user,reviewPath[1],await body(req)));
+      if (reviewPath?.[2] === 'review' && method === 'DELETE') return send(res,200,await feedback.deleteReview(user,reviewPath[1]));
+      if (path === '/api/suggestions' && method === 'GET') return send(res,200,{suggestions:await feedback.mySuggestions(user.id)});
+      if (path === '/api/suggestions' && method === 'POST') return send(res,201,{suggestions:await feedback.suggest(user,await body(req))});
+      const suggestionPath = /^\/api\/suggestions\/([\w-]+)(\/seen)?$/.exec(path);
+      if (suggestionPath && !suggestionPath[2] && method === 'DELETE') return send(res,200,{suggestions:await feedback.withdraw(user,suggestionPath[1])});
+      if (suggestionPath?.[2] && method === 'POST') return send(res,200,{suggestions:await feedback.seenSuggestion(user,suggestionPath[1])});
+      if (path === '/api/goal') {
+        // The reader sends its own calendar year, so the goal turns over at local midnight on 1 January.
+        const current = new Date().getUTCFullYear(), asked = Number(url.searchParams.get('year')), year = Number.isInteger(asked) && Math.abs(asked - current) <= 1 ? asked : current;
+        if (method === 'GET') return send(res,200,{goal:await feedback.goal(user.id,year)});
+        if (method === 'PUT') return send(res,200,{goal:await feedback.setGoal(user,year,await body(req))});
+      }
+      // Discovery: what colleagues read this month and "because you read"; searches that found nothing.
+      if (path === '/api/discover' && method === 'GET') return send(res,200,await discovery.discover(user.id,clientDay(url)));
+      if (path === '/api/search-misses' && method === 'POST') { await discovery.searchMiss(user.id,(await body(req)).query); return send(res,200,{ok:true}); }
+      // Lists and learning paths.
+      if (path === '/api/lists' && method === 'GET') return send(res,200,{lists:await lists.mine(user.id)});
+      if (path === '/api/lists' && method === 'POST') { const id=await lists.create(user,await body(req)); return send(res,201,{id,lists:await lists.mine(user.id)}); }
+      const listPath = /^\/api\/lists\/([\w-]+)(\/books)?$/.exec(path);
+      if (listPath && !listPath[2] && method === 'GET') return send(res,200,{list:await lists.view(user,listPath[1])});
+      if (listPath && !listPath[2] && method === 'PUT') { await lists.update(user,listPath[1],await body(req)); return send(res,200,{lists:await lists.mine(user.id)}); }
+      if (listPath && !listPath[2] && method === 'DELETE') { await lists.remove(user,listPath[1]); return send(res,200,{lists:await lists.mine(user.id)}); }
+      if (listPath?.[2] && method === 'POST') { const input=await body(req); await lists.toggleBook(user,listPath[1],string(input.bookId,'book',120),input.add!==false); return send(res,200,{lists:await lists.mine(user.id)}); }
+      if (path === '/api/paths' && method === 'GET') return send(res,200,{paths:await lists.paths()});
+      // Notices, follows and recommendations.
+      if (path === '/api/notifications' && method === 'GET') return send(res,200,await notifications.list(user.id));
+      if (path === '/api/notifications/read' && method === 'POST') { const input=await body(req); return send(res,200,await notifications.markRead(user.id,input.ids==='all'?'all':input.ids)); }
+      if (path === '/api/follows' && method === 'GET') return send(res,200,{follows:await notifications.follows(user.id)});
+      if (path === '/api/follows' && method === 'POST') return send(res,200,{follows:await notifications.follow(user.id,await body(req))});
+      if (path === '/api/follows/remove' && method === 'POST') return send(res,200,{follows:await notifications.unfollow(user.id,await body(req))});
+      if (path === '/api/recommendations' && method === 'POST') { await notifications.recommend(user,await body(req)); return send(res,200,{ok:true}); }
       if (path === '/api/content' && method === 'GET') {
         const [row] = await db.query(`SELECT value,version,updated_at FROM library_content WHERE key='home'`);
         return send(res,200,{content:row?parseContent(row.value):defaultContent(),version:row?.version??0,updatedAt:row?.updated_at??null},{},{etag:true});
+      }
+      if (path === '/api/me/reviews' && method === 'GET') return send(res,200,{reviews:await feedback.myReviews(user.id)});
+      // Download my data: everything the library keeps about this employee, and nothing about anyone else.
+      if (path === '/api/me/export' && method === 'GET') {
+        const rows = await db.query('SELECT r.book_id,r.record,r.updated_at,b.title,b.author FROM library_reading r JOIN library_books b ON b.id=r.book_id WHERE r.user_id=$1 ORDER BY b.title',[user.id]);
+        const reading = rows.map(row => ({ bookId:row.book_id, title:row.title, author:row.author, updatedAt:row.updated_at, ...JSON.parse(row.record) }));
+        return send(res,200,{ exportedAt:now(), employee:{ employeeId:user.employee_id, name:user.name, locale:user.locale||null, readerSettings:user.reader_settings?readReaderSettings(user.reader_settings):null },
+          reading, reviews:await feedback.myReviews(user.id), goals:await feedback.goals(user.id), suggestions:await feedback.mySuggestions(user.id),
+          lists:await lists.mine(user.id), follows:await notifications.follows(user.id), loans:await lending.history(user.id), notices:(await notifications.list(user.id)).notices });
       }
       if (path === '/api/profile' && method === 'GET') {
         const rows = await db.query('SELECT book_id,record,version,mutation_id,updated_at FROM library_reading WHERE user_id=$1',[user.id]);
@@ -413,16 +490,20 @@ export async function createLibraryServer(options = {}) {
           });
         }catch(error){await store.discard(stored.fileKey);throw error;}
         if(result.duplicate)await store.discard(stored.fileKey);
-        else await audit(user,'book.add',result.book.title,format.toUpperCase()+(converted?', converted from '+extension.toUpperCase():'')+(rightsConfirmed?' · right to share confirmed':'')+(licence?' · '+licence:''));
+        else { await notifications.newBook(result.book,user.id); await audit(user,'book.add',result.book.title,format.toUpperCase()+(converted?', converted from '+extension.toUpperCase():'')+(rightsConfirmed?' · right to share confirmed':'')+(licence?' · '+licence:'')); }
         return send(res,result.duplicate?200:201,result);
       }
       const edit=/^\/api\/admin\/books\/([\w-]+)$/.exec(path);
       if(edit&&method==='PUT') {
-        const input=await body(req); const [old]=await db.query('SELECT id,title,author,category,description,language,active,licence FROM library_books WHERE id=$1',[edit[1]]); if(!old)fail(404,'Book unavailable.');
+        const input=await body(req); const [old]=await db.query('SELECT id,title,author,category,description,language,active,licence,series,series_index,tags FROM library_books WHERE id=$1',[edit[1]]); if(!old)fail(404,'Book unavailable.');
+        let shelf;try{shelf={...(input.series===undefined?{series:old.series||null,seriesIndex:old.series_index??null}:cleanSeries(input.series,input.seriesIndex)),tags:input.tags===undefined?readTags(old.tags):cleanTags(input.tags)};}catch(error){fail(400,error.message);}
         const next={title:string(input.title,'title'),author:string(input.author,'author'),category:string(input.category,'category',80),description:string(input.description??'','description',3000,false),language:string(input.language,'language',30),active:input.active===false?0:1,licence:input.licence===undefined?(old.licence||''):string(input.licence,'licence note',500,false)};
-        await db.query('UPDATE library_books SET title=$1,author=$2,category=$3,description=$4,language=$5,active=$6,licence=$7 WHERE id=$8',[next.title,next.author,next.category,next.description,next.language,next.active,next.licence,edit[1]]);
+        await db.query('UPDATE library_books SET title=$1,author=$2,category=$3,description=$4,language=$5,active=$6,licence=$7,series=$8,series_index=$9,tags=$10 WHERE id=$11',[next.title,next.author,next.category,next.description,next.language,next.active,next.licence,shelf.series,shelf.seriesIndex,shelf.tags.length?JSON.stringify(shelf.tags):null,edit[1]]);
         const changed=['title','author','category','description','language','licence'].filter(key=>next[key]!==(key==='licence'?old.licence||'':old[key]));
+        if((shelf.series||null)!==(old.series||null)||(shelf.seriesIndex??null)!==(old.series_index===null||old.series_index===undefined?null:Number(old.series_index)))changed.push('series');
+        if(JSON.stringify(shelf.tags)!==JSON.stringify(readTags(old.tags)))changed.push('tags');
         if(next.active!==Number(old.active))await audit(user,next.active?'book.restore':'book.archive',next.title);
+        if(next.active&&!Number(old.active))await notifications.newBook({id:edit[1],title:next.title,author:next.author,category:next.category},user.id);
         if(changed.length)await audit(user,'book.edit',next.title,'Changed '+changed.join(', '));
         return send(res,200,{ok:true});
       }
@@ -436,6 +517,13 @@ export async function createLibraryServer(options = {}) {
         const [row]=await db.query(`SELECT ${bookColumns} FROM library_books WHERE id=$1`,[cover[1]]);
         await audit(user,'book.cover',row.title);
         return send(res,200,{book:publicBook(row)});
+      }
+      // Removing a cover brings back the designed placeholder.
+      if(cover&&method==='DELETE') {
+        const [old]=await db.query('SELECT title FROM library_books WHERE id=$1',[cover[1]]);if(!old)fail(404,'Book unavailable.');
+        await db.query('UPDATE library_books SET cover_data=NULL,cover_type=NULL,cover=NULL WHERE id=$1',[cover[1]]);
+        await audit(user,'book.cover.remove',old.title);
+        return send(res,200,{ok:true});
       }
       if(path==='/api/admin/employees'&&method==='GET') return send(res,200,{employees:(await db.query('SELECT id,employee_id,name,role,active,created_at FROM library_users ORDER BY name')).map(publicUser)});
       if(path==='/api/admin/employees'&&method==='POST') {
@@ -466,10 +554,25 @@ export async function createLibraryServer(options = {}) {
         return send(res,200,{ok:true});
       }
       if(path==='/api/admin/lending'&&method==='GET') return send(res,200,await lending.overview());
+      if(path==='/api/admin/reviews'&&method==='GET') return send(res,200,{reviews:await feedback.adminReviews()});
+      const reviewAdmin=/^\/api\/admin\/reviews\/([\w-]+)\/([\w-]+)$/.exec(path);
+      if(reviewAdmin&&method==='PUT') { const input=await body(req); await feedback.setHidden(user,reviewAdmin[1],reviewAdmin[2],input.hidden===true); return send(res,200,{reviews:await feedback.adminReviews()}); }
+      if(path==='/api/admin/paths'&&method==='GET') return send(res,200,{paths:await lists.adminPaths()});
+      if(path==='/api/admin/paths'&&method==='POST') { const id=await lists.savePath(user,await body(req)); return send(res,201,{id,paths:await lists.adminPaths()}); }
+      const adminPath=/^\/api\/admin\/paths\/([\w-]+)$/.exec(path);
+      if(adminPath&&method==='PUT') { await lists.savePath(user,await body(req),adminPath[1]); return send(res,200,{paths:await lists.adminPaths()}); }
+      if(adminPath&&method==='DELETE') { await lists.deletePath(user,adminPath[1]); return send(res,200,{paths:await lists.adminPaths()}); }
+      if(path==='/api/admin/search-misses'&&method==='GET') return send(res,200,{searches:await discovery.searchMisses()});
+      if(path==='/api/admin/search-misses/dismiss'&&method==='POST') { await discovery.dismissMiss((await body(req)).query); return send(res,200,{searches:await discovery.searchMisses()}); }
+      if(path==='/api/admin/search-misses/suggest'&&method==='POST') { const query=string((await body(req)).query,'search',120),found=(await discovery.searchMisses()).find(item=>item.query===query); if(!found)fail(404,'That search is no longer in the list.'); await feedback.suggestFromSearch(user,query,found.count); await discovery.dismissMiss(query); return send(res,200,{searches:await discovery.searchMisses(),suggestions:await feedback.adminSuggestions()}); }
+      if(path==='/api/admin/suggestions'&&method==='GET') return send(res,200,{suggestions:await feedback.adminSuggestions()});
+      const suggestionAdmin=/^\/api\/admin\/suggestions\/([\w-]+)$/.exec(path);
+      if(suggestionAdmin&&method==='PUT') { await feedback.updateSuggestion(user,suggestionAdmin[1],await body(req)); return send(res,200,{suggestions:await feedback.adminSuggestions()}); }
+      if(path==='/api/admin/lending-rules'&&method==='PUT') { await lending.setRules(user,await body(req)); return send(res,200,await lending.overview()); }
       if(path==='/api/admin/lending/print'&&method==='POST') {
         const input=await body(req);
         const details={title:string(input.title,'title'),author:string(input.author,'author'),category:string(input.category||'General','collection',80),description:string(input.description??'','description',3000,false),language:string(input.language||'en','language',30)};
-        const id=await lending.addPrintBook(user,details,input);return send(res,201,{id,...await lending.overview()});
+        const id=await lending.addPrintBook(user,details,input);await notifications.newBook({id,...details},user.id);return send(res,201,{id,...await lending.overview()});
       }
       if(path==='/api/admin/lending/desk'&&method==='POST') { const input=await body(req); await lending.deskLend(user,string(input.bookId,'book',120),employeeId(input.employeeId)); return send(res,200,await lending.overview()); }
       const lendingPolicy=/^\/api\/admin\/lending\/([\w-]+)$/.exec(path);

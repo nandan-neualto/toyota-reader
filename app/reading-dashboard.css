@@ -2,7 +2,7 @@
 .reading-dashboard>[data-slot=dialog-close]{top:14px;right:14px;width:48px;height:48px;display:grid;place-items:center;border-radius:9px;opacity:1;color:#647182;background:#f5f4f8}
 .reading-dashboard>[data-slot=dialog-close]:hover{background:var(--brand-soft);color:var(--brand-deep)}
 .reading-dashboard-heading{padding:28px 80px 23px 32px;border-bottom:1px solid #ece9f2;flex-shrink:0;background:linear-gradient(110deg,#f6f3fd,#fff 75%)}
-.reading-dashboard-kicker{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:1.4px;color:var(--brand-deep);font-weight:600;margin-bottom:10px}
+.reading-dashboard-kicker{display:flex;align-items:center;gap:8px;font-size:10px;letter-spacing:1.4px;text-transform:uppercase;color:var(--brand-deep);font-weight:600;margin-bottom:10px}
 .reading-dashboard-heading [data-slot=dialog-title]{font-size:28px;font-weight:550;letter-spacing:-.9px;line-height:1.2;color:#302c42}
 .reading-dashboard-heading [data-slot=dialog-description]{font-size:13px;line-height:1.7;color:#728091;margin-top:7px}
 .reading-dashboard-body{padding:25px 32px 28px;overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}

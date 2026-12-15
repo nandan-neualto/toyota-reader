@@ -29,3 +29,29 @@ jobs:
         run: node node_modules/typescript/bin/tsc --noEmit
       - name: Lint
         run: npm run lint
+
+  browser:
+    # Signs in, manages books, reads, borrows, rates and suggests in a real browser, at desktop and phone sizes.
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.15.0
+          cache: npm
+      - run: npm ci --include=dev
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build the app
+        run: npm run build:render
+      - name: Browser tests
+        run: npm run test:browser
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-screenshots
+          path: outputs/employee-library/
+          if-no-files-found: ignore
+          retention-days: 7

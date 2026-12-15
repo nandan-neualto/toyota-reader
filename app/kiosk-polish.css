@@ -48,7 +48,7 @@ body { background: #f5f6f8; }
 .view-tabs [data-slot=tabs-trigger], [data-slot=select-item] { min-height: 48px; }
 .setting-switch [data-slot=switch] { min-width: 64px; min-height: 48px; padding: 5px; }
 .setting-switch [data-slot=switch-thumb] { width: 34px; height: 34px; }
-.setting-switch [data-slot=switch-thumb][data-state=checked] { transform: translateX(18px); }
+.setting-switch [data-slot=switch-thumb][data-state=checked] { translate: 18px 0; transform: none; }
 .reader-dialog { max-height: 90dvh; overflow-y: auto; }
 .file-picker::file-selector-button { min-height: 48px; }
 .speech-notice { padding: 8px 3%; }

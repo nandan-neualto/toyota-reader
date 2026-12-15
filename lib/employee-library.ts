@@ -1,11 +1,14 @@
 import type {BookEntry} from "./catalog";
+import type {Locale} from "@/lib/i18n.mjs";
+import type {ReaderSettings} from "@/lib/reader-settings.mjs";
+import type {Highlight} from "@/lib/highlights.mjs";
 import {normalizeReadRanges} from "./reading-progress.mjs";
 import {isGoalDate} from "./reading-plans.mjs";
 import {cleanActivity} from "./reading-activity.mjs";
 
-export type Employee = {id:string; employeeId:string; name:string; role:"admin"|"employee"; active:boolean};
+export type Employee = {id:string; employeeId:string; name:string; role:"admin"|"employee"; active:boolean; locale?:Locale|null; readerSettings?:ReaderSettings|null};
 export type Bookmark = {id:string;label:string;page:number;cfi:string};
-export type ReadingRecord = {page:number;total:number;percent:number;cfi:string;started:boolean;completed:boolean;favorite:boolean;notes:string;bookmarks:Bookmark[];version:number;updatedAt?:string;lastReadAt?:string|null;lastMutationId?:string;readRanges?:[number,number][];furthestPage?:number;furthestPercent?:number;readLater?:boolean;goalDate?:string;activity?:Record<string,number>};
+export type ReadingRecord = {page:number;total:number;percent:number;cfi:string;started:boolean;completed:boolean;completedAt?:string;favorite:boolean;notes:string;bookmarks:Bookmark[];version:number;updatedAt?:string;lastReadAt?:string|null;lastMutationId?:string;readRanges?:[number,number][];furthestPage?:number;furthestPercent?:number;readLater?:boolean;goalDate?:string;activity?:Record<string,number>;highlights?:Highlight[]};
 export type PendingSave = {record:ReadingRecord;expectedVersion:number;mutationId:string};
 export type ProfileStore = {records:Record<string,ReadingRecord>;pending:Record<string,PendingSave>;books?:BookEntry[]};
 export const emptyRecord = ():ReadingRecord => ({page:1,total:0,percent:0,cfi:"",started:false,completed:false,favorite:false,readLater:false,goalDate:"",notes:"",bookmarks:[],version:0});

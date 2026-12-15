@@ -1,0 +1,11 @@
+export declare const NOTICE_DAYS: number;
+export declare const NOTICE_LIST: number;
+export declare const RECOMMEND_DAILY: number;
+export declare const FOLLOW_LIMIT: number;
+export declare const NOTE_LENGTH: number;
+export declare const NOTICE_TEXT: Record<'suggestion' | 'readyDigital' | 'readyPrint' | 'recommend' | 'newByAuthor' | 'newInCollection' | 'path', string>;
+export type Follow = { kind: 'author' | 'collection'; value: string };
+export type Notice = { id: string; kind: string; title: string; vars: Record<string, string>; bookId?: string; listId?: string; createdAt: string; read: boolean };
+export declare function cleanFollow(input: unknown): Follow;
+export declare function cleanRecommendation(input: unknown): { employeeId: string; bookId: string; note: string };
+export declare function readNoticeVars(value: unknown): Record<string, string>;

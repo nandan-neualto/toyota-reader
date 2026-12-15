@@ -1,0 +1,18 @@
+export type SuggestionStatus = "new" | "ordered" | "added" | "declined";
+export type Review = { name: string; rating: number; review: string; updatedAt: string; mine: boolean; hidden?: boolean };
+export type RatingSummary = { average: number; count: number };
+export type BookReviews = { summary: RatingSummary; reviews: Review[]; mine: { rating: number; review: string; hidden: boolean } | null };
+export type Suggestion = { id: string; title: string; author: string; reason: string; link: string; status: SuggestionStatus; response: string; bookId?: string; notified: boolean; createdAt: string; updatedAt: string };
+export type GoalProgress = { goal: number; finished: number; percent: number; ahead: number; done: boolean };
+export const SUGGESTION_STATUSES: SuggestionStatus[];
+export const SUGGESTION_LABELS: Record<SuggestionStatus, string>;
+export const OPEN_SUGGESTIONS: number;
+export const MAX_GOAL: number;
+export function cleanReview(input: unknown): { rating: number; review: string };
+export function cleanSuggestion(input: unknown): { title: string; author: string; reason: string; link: string };
+export function cleanSuggestionUpdate(input: unknown): { status: SuggestionStatus; response: string; bookId: string | null };
+export function cleanGoal(input: unknown): { books: number };
+export function reviewerName(name: string): string;
+export function finishedAt(record: { completed?: boolean; completedAt?: string; lastReadAt?: string | null; updatedAt?: string } | undefined): string;
+export function finishedIn(records: Record<string, { completed?: boolean; completedAt?: string; lastReadAt?: string | null; updatedAt?: string }>, year: number): number;
+export function goalProgress(goal: number | null | undefined, finished: number, today?: Date): GoalProgress | null;

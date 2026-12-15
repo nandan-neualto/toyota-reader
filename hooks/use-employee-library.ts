@@ -7,10 +7,21 @@ import {trackReadingLocation,type ReadingLocation} from "@/lib/reading-progress.
 import {addReadingTime} from "@/lib/reading-activity.mjs";
 import type {LibraryContent} from "@/lib/library-content.mjs";
 import type {Loan} from "@/lib/lending.mjs";
+import type {Suggestion} from "@/lib/feedback.mjs";
+import type {Locale} from "@/lib/i18n.mjs";
+import type {ReaderSettings} from "@/lib/reader-settings.mjs";
+import type {BookList} from "@/lib/lists.mjs";
+import type {Follow,Notice} from "@/lib/notifications.mjs";
+import type {OwnReview} from "@/lib/reading-stats.mjs";
+import {localDate} from "@/lib/reading-activity.mjs";
+
+export type Discovery={popular:{id:string;readers:number}[];because:{basis:string;ids:string[]}|null};
 
 export function useEmployeeLibrary(){
  const [user,setUser]=useState<Employee|null>(null),[checking,setChecking]=useState(true),[guest,setGuest]=useState(false);
  const [books,setBooks]=useState<BookEntry[]>([]),[records,setRecords]=useState<ProfileStore["records"]>({});
+ // Guests see a loading state, or a way to try again, instead of an empty library while the book list arrives.
+ const [catalogLoading,setCatalogLoading]=useState(false),[catalogError,setCatalogError]=useState("");
  const [historyBooks,setHistoryBooks]=useState<BookEntry[]>([]),[content,setContent]=useState<LibraryContent|null>(null),[loans,setLoans]=useState<Loan[]>([]);
  const saveTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const [pendingCount,setPendingCount]=useState(0),[syncing,setSyncing]=useState(false),[message,setMessage]=useState("");
@@ -22,6 +33,22 @@ export function useEmployeeLibrary(){
  // Home-page content (announcements, staff picks, collection notes) is optional: the library works without it.
  // Loans, waiting places and copies set aside for collection; the library works without them.
  const loadLoans=useCallback(async(epoch:number)=>{try{const result=await api<{loans:Loan[]}>("/api/loans");if(epoch===generation.current)setLoans(result.loans);}catch{}},[]);
+ // Suggestions the employee made, and their reading goal for this year; the library works without them.
+ const [suggestions,setSuggestions]=useState<Suggestion[]>([]),[goal,setGoal]=useState<number|null>(null),[myReviews,setMyReviews]=useState<OwnReview[]>([]);
+ const loadExtras=useCallback(async(epoch:number)=>{try{const [made,target]=await Promise.all([api<{suggestions:Suggestion[]}>("/api/suggestions"),api<{goal:{books:number|null}}>("/api/goal?year="+new Date().getFullYear())]);if(epoch===generation.current){setSuggestions(made.suggestions);setGoal(target.goal.books);}}catch{}
+  // The employee's own ratings feed their stats and badges.
+  try{const own=await api<{reviews:OwnReview[]}>("/api/me/reviews");if(epoch===generation.current)setMyReviews(own.reviews);}catch{}},[]);
+ const refreshMyReviews=useCallback(async()=>{const epoch=generation.current;try{const own=await api<{reviews:OwnReview[]}>("/api/me/reviews");if(epoch===generation.current)setMyReviews(own.reviews);}catch{}},[]);
+ // Discovery rows, lists, learning paths, notices and follows; the library works without them.
+ const [discovery,setDiscovery]=useState<Discovery|null>(null),[lists,setLists]=useState<BookList[]>([]),[paths,setPaths]=useState<BookList[]>([]);
+ const [notices,setNotices]=useState<{notices:Notice[];unread:number}>({notices:[],unread:0}),[follows,setFollows]=useState<Follow[]>([]);
+ const loadNotices=useCallback(async(epoch:number)=>{try{const result=await api<{notices:Notice[];unread:number}>("/api/notifications");if(epoch===generation.current)setNotices(result);}catch{}},[]);
+ const loadSocial=useCallback(async(epoch:number)=>{
+  const [found,mine,published,followed]=await Promise.allSettled([api<Discovery>("/api/discover?today="+localDate()),api<{lists:BookList[]}>("/api/lists"),api<{paths:BookList[]}>("/api/paths"),api<{follows:Follow[]}>("/api/follows")]);
+  if(epoch!==generation.current)return;
+  if(found.status==="fulfilled")setDiscovery(found.value);if(mine.status==="fulfilled")setLists(mine.value.lists);if(published.status==="fulfilled")setPaths(published.value.paths);if(followed.status==="fulfilled")setFollows(followed.value.follows);
+  await loadNotices(epoch);
+ },[loadNotices]);
  const loadContent=useCallback(async(epoch:number)=>{try{const result=await api<{content:LibraryContent}>("/api/content");if(epoch===generation.current)setContent(result.content);}catch{}},[]);
  const channelRef=useRef<BroadcastChannel|null>(null),closingNow=useRef(false);
  const publish=useCallback(()=>{setRecords({...store.current.records});setHistoryBooks(store.current.books||[]);setPendingCount(Object.keys(store.current.pending).length);},[]);
@@ -59,7 +86,7 @@ export function useEmployeeLibrary(){
    const [catalog,profile]=await Promise.all([api<{books:BookEntry[]}>("/api/catalog"),api<{records:ProfileStore["records"];books?:BookEntry[]}>("/api/profile")]);
    if(epoch!==generation.current)return;
    setBooks(catalog.books);try{catalogCache(employee.id,catalog.books);}catch{}
-   void loadContent(epoch);void loadLoans(epoch);
+   void loadContent(epoch);void loadLoans(epoch);void loadExtras(epoch);void loadSocial(epoch);
    const merged={...profile.records};
    for(const [id,pending] of Object.entries(store.current.pending)){
     const cloud=profile.records[id]||emptyRecord();
@@ -73,7 +100,7 @@ export function useEmployeeLibrary(){
    try{setBooks(catalogCache(employee.id));}catch{setBooks([]);}
    setMessage(error instanceof ApiError?error.message:"The library is offline. Downloaded books and local progress remain available.");
   }
- },[publish,persist,flush,loadContent,loadLoans]);
+ },[publish,persist,flush,loadContent,loadLoans,loadExtras,loadSocial]);
  useEffect(()=>{let cancelled=false;void (async()=>{try{
    const signedOut=localStorage.getItem("toyota-library-signed-out");if(signedOut){try{await api("/api/logout",{method:"POST",body:"{}",headers:signedOut!=="1"?{"X-Library-User":signedOut}:{}});}catch(error){if(!(error instanceof ApiError&&error.status===401))throw error;}localStorage.removeItem("toyota-library-signed-out");return;}
    const response=await api<{user:Employee}>("/api/session");if(!cancelled)await adopt(response.user);
@@ -89,7 +116,7 @@ export function useEmployeeLibrary(){
   if(Object.keys(store.current.pending).length&&before!==Object.values(store.current.pending).map(p=>p.mutationId).join(','))await flush();
   const memoryOnly=!!person.current&&!storageWorks.current&&!!Object.keys(store.current.pending).length;
   if(memoryOnly)volatileProfiles.current[person.current!.id]=store.current;
-  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks([]);setContent(null);setLoans([]);setMessage("");
+  generation.current++;person.current=null;setUser(null);setGuest(false);setHistoryBooks([]);store.current={records:{},pending:{}};setRecords({});setPendingCount(0);setSyncing(false);conflictRef.current={};setConflicts({});setBooks([]);setContent(null);setLoans([]);setSuggestions([]);setMyReviews([]);setGoal(null);setDiscovery(null);setLists([]);setPaths([]);setNotices({notices:[],unread:0});setFollows([]);setMessage("");
   if(signoutId)channelRef.current?.postMessage({type:"sign-out",id:signoutId});
   try{localStorage.setItem("toyota-library-signed-out",signoutId||"1");}catch{}
   try{await api("/api/logout",{method:"POST",body:"{}",signal:AbortSignal.timeout(8000),headers:signoutId?{"X-Library-User":signoutId}:{}});localStorage.removeItem("toyota-library-signed-out");if(memoryOnly)setMessage("Some changes are only in this tab. Keep it open and sign in again when online to sync them.");}catch{setMessage(memoryOnly?"Some changes are only in this tab. Keep it open and sign in again when online to sync them.":"You are signed out on this screen. Reconnect so the server can finish ending your session.");}finally{bindEmployee(null);closingNow.current=false;setClosing(false);setChecking(false);}
@@ -122,8 +149,8 @@ export function useEmployeeLibrary(){
   if(epoch!==generation.current||person.current?.id!==employee.id)return;
   setBooks(catalog.books);store.current.books=profile.books||catalog.books.filter(book=>!!store.current.records[book.id]);persist();
   try{catalogCache(employee.id,catalog.books);}catch{}
-  await Promise.all([loadContent(epoch),loadLoans(epoch)]);
- },[persist,loadContent,loadLoans]);
+  await Promise.all([loadContent(epoch),loadLoans(epoch),loadExtras(epoch),loadSocial(epoch)]);
+ },[persist,loadContent,loadLoans,loadExtras,loadSocial]);
  // Each lending action returns the employee's loans; the catalogue is refreshed for the new availability.
  const lend=useCallback(async(path:string,body:object={})=>{const result=await api<{loans:Loan[]}>(path,{method:"POST",body:JSON.stringify(body)});setLoans(result.loans);void refresh().catch(()=>{});return result.loans;},[refresh]);
  const borrow=useCallback((bookId:string)=>lend("/api/loans",{bookId}),[lend]);
@@ -131,6 +158,24 @@ export function useEmployeeLibrary(){
  const renewLoan=useCallback((loanId:string)=>lend(`/api/loans/${loanId}/renew`),[lend]);
  const cancelLoan=useCallback((loanId:string)=>lend(`/api/loans/${loanId}/cancel`),[lend]);
  const markLoanSeen=useCallback(async(loanId:string)=>{setLoans(list=>list.map(loan=>loan.id===loanId?{...loan,notified:true}:loan));try{await api(`/api/loans/${loanId}/seen`,{method:"POST",body:"{}"});}catch{}},[]);
+ const suggestBook=useCallback(async(input:{title:string;author:string;reason:string;link:string})=>{const result=await api<{suggestions:Suggestion[]}>("/api/suggestions",{method:"POST",body:JSON.stringify(input)});setSuggestions(result.suggestions);},[]);
+ const withdrawSuggestion=useCallback(async(id:string)=>{const result=await api<{suggestions:Suggestion[]}>("/api/suggestions/"+id,{method:"DELETE"});setSuggestions(result.suggestions);},[]);
+ const markSuggestionSeen=useCallback(async(id:string)=>{setSuggestions(list=>list.map(item=>item.id===id?{...item,notified:true}:item));try{await api("/api/suggestions/"+id+"/seen",{method:"POST",body:"{}"});}catch{}},[]);
+ // Language and reading settings are saved with the account; the signed-in employee is updated with what the server kept.
+ const saveSettings=useCallback(async(change:{locale?:Locale;readerSettings?:ReaderSettings})=>{if(!person.current)return;const id=person.current.id;const result=await api<{user:Employee}>("/api/account/settings",{method:"PUT",body:JSON.stringify(change)});if(person.current?.id===id){person.current=result.user;setUser(result.user);}},[]);
+ // New notices arrive while the library is open: checked every two minutes.
+ useEffect(()=>{if(!user)return;const timer=setInterval(()=>{if(document.visibilityState!=="hidden")void loadNotices(generation.current);},120000);return()=>clearInterval(timer);},[user,loadNotices]);
+ const markNoticesRead=useCallback(async(ids:string[]|"all")=>{setNotices(old=>{const read=old.notices.map(notice=>ids==="all"||ids.includes(notice.id)?{...notice,read:true}:notice);return {notices:read,unread:read.filter(notice=>!notice.read).length};});try{setNotices(await api<{notices:Notice[];unread:number}>("/api/notifications/read",{method:"POST",body:JSON.stringify({ids})}));}catch{}},[]);
+ const toggleFollow=useCallback(async(follow:Follow)=>{const following=follows.some(item=>item.kind===follow.kind&&item.value===follow.value);const result=await api<{follows:Follow[]}>(following?"/api/follows/remove":"/api/follows",{method:"POST",body:JSON.stringify(follow)});setFollows(result.follows);return !following;},[follows]);
+ const recommend=useCallback((input:{employeeId:string;bookId:string;note:string})=>api("/api/recommendations",{method:"POST",body:JSON.stringify(input)}),[]);
+ const createList=useCallback(async(input:{title:string;description?:string;bookIds?:string[];shared?:boolean})=>{const result=await api<{id:string;lists:BookList[]}>("/api/lists",{method:"POST",body:JSON.stringify(input)});setLists(result.lists);return result.id;},[]);
+ const updateList=useCallback(async(id:string,input:{title:string;description:string;bookIds:string[];shared:boolean})=>{const result=await api<{lists:BookList[]}>("/api/lists/"+id,{method:"PUT",body:JSON.stringify(input)});setLists(result.lists);},[]);
+ const deleteList=useCallback(async(id:string)=>{const result=await api<{lists:BookList[]}>("/api/lists/"+id,{method:"DELETE"});setLists(result.lists);},[]);
+ const toggleListBook=useCallback(async(id:string,bookId:string,add:boolean)=>{const result=await api<{lists:BookList[]}>(`/api/lists/${id}/books`,{method:"POST",body:JSON.stringify({bookId,add})});setLists(result.lists);},[]);
+ // A search that found nothing is reported once per visit, without saying who searched.
+ const missed=useRef(new Set<string>());
+ const reportSearchMiss=useCallback((query:string)=>{const text=query.trim().toLocaleLowerCase();if(!person.current||text.length<2||missed.current.has(text))return;missed.current.add(text);void api("/api/search-misses",{method:"POST",body:JSON.stringify({query:text})}).catch(()=>{});},[]);
+ const saveGoal=useCallback(async(books:number)=>{const result=await api<{goal:{books:number|null}}>("/api/goal?year="+new Date().getFullYear(),{method:"PUT",body:JSON.stringify({books})});setGoal(result.goal.books);},[]);
  const loadBook=useCallback(async(book:BookEntry)=>{
   if(book.file)return book;
   if(book.format==="print")throw new Error("This is a printed book. Request a copy from the library.");
@@ -143,7 +188,7 @@ export function useEmployeeLibrary(){
  },[]);
  const download=useCallback(async(book:BookEntry)=>{if(!person.current)return;const id=person.current.id,entry=await loadBook(book);let file=entry.file;if(!file){const response=await fetch(entry.url!);if(!response.ok)throw new Error("The book could not be downloaded.");file=new File([await response.blob()],book.title+"."+book.format);}if(person.current?.id!==id)throw new Error("Your account changed before the download finished. Try again after signing in.");await storeFile(id,book.id,file);},[loadBook]);
  // Guests browse the built-in books listed by the server.
- const startGuest=useCallback(async()=>{setGuest(true);try{const result=await api<{books:BookEntry[]}>("/api/library/built-in");if(!person.current)setBooks(result.books);}catch{}},[]);
- return {user,checking,closing,guest,setGuest,startGuest,content,setContent,loans,borrow,returnLoan,renewLoan,cancelLoan,markLoanSeen,books,historyBooks,records,pendingCount,syncing,deviceSaved,message,conflicts,login,logout,update,recordLocation,recordReadingTime,flush,refresh,resolveConflict,loadBook,download};
+ const startGuest=useCallback(async()=>{setGuest(true);setCatalogLoading(true);setCatalogError("");try{const result=await api<{books:BookEntry[]}>("/api/library/built-in");if(!person.current)setBooks(result.books);}catch{if(!person.current)setCatalogError("The book list could not be loaded. Check the connection and try again.");}finally{setCatalogLoading(false);}},[]);
+ return {user,checking,closing,guest,setGuest,startGuest,catalogLoading,catalogError,content,setContent,loans,suggestions,goal,myReviews,refreshMyReviews,suggestBook,withdrawSuggestion,markSuggestionSeen,saveGoal,saveSettings,discovery,lists,paths,notices,follows,markNoticesRead,toggleFollow,recommend,createList,updateList,deleteList,toggleListBook,reportSearchMiss,borrow,returnLoan,renewLoan,cancelLoan,markLoanSeen,books,historyBooks,records,pendingCount,syncing,deviceSaved,message,conflicts,login,logout,update,recordLocation,recordReadingTime,flush,refresh,resolveConflict,loadBook,download};
 }
 export type EmployeeLibrary=ReturnType<typeof useEmployeeLibrary>;

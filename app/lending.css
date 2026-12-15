@@ -19,8 +19,15 @@
 .lending-actions .primary-button, .lending-actions .toolbar-button { gap: 8px; }
 
 .loan-notices { display: grid; gap: 10px; margin-bottom: 26px; }
-.loan-notice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 12px; background: #e9f6ee; color: #18462b; }
-.loan-notice > svg { color: #23683f; }
+.loan-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 14px 14px 14px 16px; border-radius: 12px; background: #e9f6ee; color: #18462b; }
+.loan-notice > svg { color: #23683f; flex-shrink: 0; }
+.loan-notice > div { flex: 1 1 240px; min-width: 0; }
+.loan-notice .toolbar-button { gap: 7px; }
+.loan-notice.is-reminder { background: #fff8e8; color: #5b4209; }
+.loan-notice.is-reminder > svg { color: #a86b00; }
+.loan-notice.is-overdue { background: #fff1f2; color: #7d1420; }
+.loan-notice.is-overdue > svg { color: #a3121f; }
+.loan-notices > .library-alert { margin: 0; }
 .loan-notice strong { display: block; font-size: 15px; }
 .loan-notice p { margin: 2px 0 0; font-size: 14px; opacity: .9; }
 .loan-notice .icon-button { width: 36px; height: 36px; min-width: 36px; background: transparent; border: 0; color: inherit; }
@@ -39,6 +46,10 @@
 .lending-overdue { color: #a3121f; font-weight: 600; }
 .lending-admin tr.is-overdue td { background: #fff6f7; }
 .lending-admin tr.is-archived td { opacity: .6; }
+.lending-rules { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) auto; gap: 12px; align-items: end; }
+.lending-rules label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.lending-rules label small { font-weight: 400; color: var(--muted-foreground); }
+.lending-rules .primary-button { gap: 8px; }
 .lending-edit-row td { background: #fafbfc; }
 .lending-edit-row form { display: grid; gap: 12px; padding: 6px 0; }
 .lending-row-action { text-align: right; white-space: nowrap; }
@@ -49,8 +60,7 @@
 @media (max-width: 700px) {
   .lending-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lending-fields { grid-template-columns: 1fr; }
+  .lending-rules { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .lending-book { grid-template-columns: 72px minmax(0, 1fr); }
   .lending-book img, .lending-cover { width: 72px; }
-  .loan-notice { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .loan-notice .toolbar-button { grid-column: 2; justify-self: start; }
 }

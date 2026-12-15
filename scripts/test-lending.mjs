@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLibraryServer } from '../server/library-server.mjs';
 import { samplePdf } from './library-fixtures.mjs';
-import { cleanLendingPolicy, describeLoan } from '../lib/lending.mjs';
+import { cleanLendingPolicy, cleanLendingRules, describeLoan, loanReminders, DEFAULT_LENDING_RULES } from '../lib/lending.mjs';
 
 test('lending policy rules', () => {
   assert.deepEqual(cleanLendingPolicy({ copies: '3', loanDays: 14, location: '  Plant  library ', licence: 'Bought 2026' }, 'digital'), { kind: 'digital', copies: 3, loanDays: 14, location: 'Plant library', licence: 'Bought 2026' });
@@ -14,6 +14,22 @@ test('lending policy rules', () => {
   assert.throws(() => cleanLendingPolicy({ copies: 1, loanDays: 7 }, 'print'), /where the printed copies are kept/);
   assert.match(describeLoan({ status: 'waiting', position: 2 }), /number 2 in line/);
   assert.match(describeLoan({ status: 'ready', dueAt: '2026-12-10T00:00:00.000Z' }, { lending: { location: 'Desk A' } }), /Ready to collect at Desk A/);
+});
+
+test('lending rules and reminders', () => {
+  assert.deepEqual(cleanLendingRules({}), DEFAULT_LENDING_RULES, 'missing rules keep their defaults');
+  assert.deepEqual(cleanLendingRules({ loans: '8', holds: 3, renewals: 0, pickupDays: 7 }), { loans: 8, holds: 3, renewals: 0, pickupDays: 7 });
+  assert.throws(() => cleanLendingRules({ loans: 0 }), /Loans per employee must be a whole number from 1 to 50/);
+  assert.throws(() => cleanLendingRules({ pickupDays: 2.5 }), /Days to collect/);
+  assert.throws(() => cleanLendingRules([]), /Invalid lending rules/);
+  const at = '2026-12-09T10:00:00.000Z', inDays = days => new Date(Date.parse(at) + days * 86400000).toISOString();
+  const loan = (id, status, dueAt, notified = true) => ({ id, bookId: 'b-' + id, status, dueAt, notified, renewals: 0, canRenew: true, createdAt: at });
+  const reminders = loanReminders([
+    loan('soon', 'active', inDays(1.5)), loan('later', 'active', inDays(6)), loan('late', 'active', inDays(-1)),
+    loan('collect', 'ready', inDays(0.5)), loan('collect-later', 'ready', inDays(2)), loan('new', 'active', inDays(1), false),
+    { ...loan('wait', 'waiting'), dueAt: undefined },
+  ], at);
+  assert.deepEqual(reminders.map(item => [item.loan.id, item.kind]), [['soon', 'due-soon'], ['late', 'overdue'], ['collect', 'collect-soon']]);
 });
 
 test('lending on the server', async t => {
@@ -102,7 +118,7 @@ test('lending on the server', async t => {
       assert.ok(print);
       const entry = (await request('/api/catalog', { cookie: a })).data.books.find(item => item.id === print);
       assert.equal(entry.format, 'print');
-      assert.deepEqual(entry.lending, { kind: 'print', copies: 1, available: 1, waiting: 0, loanDays: 21, location: 'Plant library, shelf B3' });
+      assert.deepEqual(entry.lending, { kind: 'print', copies: 1, available: 1, waiting: 0, loanDays: 21, location: 'Plant library, shelf B3', pickupDays: 3 });
       assert.equal((await request(`/api/books/${print}/file`, { cookie: a })).status, 404, 'printed books have no file');
       await request('/api/loans', { method: 'POST', cookie: a, body: { bookId: print } });
       await request('/api/loans', { method: 'POST', cookie: b, body: { bookId: print } });
@@ -152,6 +168,29 @@ test('lending on the server', async t => {
       const waiting = await loanFor(b, extra[0]);
       assert.equal((await request(`/api/loans/${waiting.id}/cancel`, { method: 'POST', cookie: b })).status, 200);
       assert.equal(await loanFor(b, extra[0]), undefined);
+    });
+
+    await t.test('administrators can change the lending rules', async () => {
+      const extra = (await request('/api/admin/lending', { cookie: admin })).data.titles.filter(title => title.title.startsWith('Licensed ')).map(title => title.bookId);
+      assert.equal((await request('/api/admin/lending-rules', { method: 'PUT', cookie: a, body: { loans: 9 } })).status, 403);
+      assert.equal((await request('/api/admin/lending-rules', { method: 'PUT', cookie: admin, body: { loans: 0 } })).status, 400);
+      const saved = await request('/api/admin/lending-rules', { method: 'PUT', cookie: admin, body: { loans: 6, holds: 2, renewals: 0, pickupDays: 5 } });
+      assert.equal(saved.status, 200);
+      assert.deepEqual([saved.data.limits.loans, saved.data.limits.holds, saved.data.limits.renewals, saved.data.limits.pickupDays], [6, 2, 0, 5]);
+      assert.equal((await request('/api/loans', { cookie: a })).data.limits.loans, 6);
+      // The sixth loan is allowed now, and loans can no longer be renewed.
+      const mine = new Set((await loans(a)).map(loan => loan.bookId));
+      const free = extra.find(id => !mine.has(id));
+      assert.ok(free);
+      assert.equal((await request('/api/loans', { method: 'POST', cookie: a, body: { bookId: free } })).status, 200);
+      const held = (await loans(a)).find(loan => loan.status === 'active');
+      assert.equal(held.canRenew, false);
+      const refused = await request(`/api/loans/${held.id}/renew`, { method: 'POST', cookie: a });
+      assert.equal(refused.status, 409);
+      assert.match(refused.data.error, /cannot be renewed/);
+      assert.equal((await request('/api/catalog', { cookie: a })).data.books.find(item => item.id === print).lending.pickupDays, 5);
+      const actions = (await request('/api/admin/activity?limit=100', { cookie: admin })).data.entries;
+      assert.match(actions.find(entry => entry.action === 'lending.rules').detail, /6 loans and 2 waiting lists per employee · 0 renewals · 5 days to collect/);
     });
 
     await t.test('stopping lending makes the book free to read again and closes its loans', async () => {

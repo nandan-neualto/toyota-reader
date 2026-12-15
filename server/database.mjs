@@ -56,12 +56,35 @@ export async function openDatabase({ databaseUrl, sqlitePath = '.library-data/li
     `CREATE TABLE IF NOT EXISTS library_loans (id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES library_books(id), user_id TEXT NOT NULL REFERENCES library_users(id), status TEXT NOT NULL, created_at TEXT NOT NULL, started_at TEXT, due_at TEXT, ended_at TEXT, renewals INTEGER NOT NULL DEFAULT 0, notified INTEGER NOT NULL DEFAULT 1)`,
     `CREATE INDEX IF NOT EXISTS library_loans_book ON library_loans(book_id, status)`,
     `CREATE INDEX IF NOT EXISTS library_loans_user ON library_loans(user_id, status)`,
+    // Star ratings and short reviews; administrators can hide a review without deleting it.
+    `CREATE TABLE IF NOT EXISTS library_reviews (user_id TEXT NOT NULL REFERENCES library_users(id), book_id TEXT NOT NULL REFERENCES library_books(id), rating INTEGER NOT NULL, review TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(user_id, book_id))`,
+    `CREATE INDEX IF NOT EXISTS library_reviews_book ON library_reviews(book_id, hidden)`,
+    // Books employees would like the library to get, and what the library decided.
+    `CREATE TABLE IF NOT EXISTS library_suggestions (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES library_users(id), title TEXT NOT NULL, author TEXT NOT NULL, reason TEXT NOT NULL, link TEXT NOT NULL, status TEXT NOT NULL, response TEXT NOT NULL, book_id TEXT, notified INTEGER NOT NULL DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS library_suggestions_user ON library_suggestions(user_id, status)`,
+    // Each employee's yearly reading goal: how many books they mean to finish.
+    `CREATE TABLE IF NOT EXISTS library_goals (user_id TEXT NOT NULL REFERENCES library_users(id), year INTEGER NOT NULL, books INTEGER NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY(user_id, year))`,
+    // Employees' own book lists, and learning paths that administrators publish (kind 'personal' or 'path').
+    `CREATE TABLE IF NOT EXISTS library_lists (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES library_users(id), kind TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, book_ids TEXT NOT NULL, shared INTEGER NOT NULL DEFAULT 0, published INTEGER NOT NULL DEFAULT 0, featured INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)`,
+    `CREATE INDEX IF NOT EXISTS library_lists_owner ON library_lists(owner_id, kind)`,
+    // Each employee's notices: answers, ready copies, recommendations and new books they follow.
+    `CREATE TABLE IF NOT EXISTS library_notifications (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES library_users(id), kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, book_id TEXT, list_id TEXT, created_at TEXT NOT NULL, read_at TEXT)`,
+    `CREATE INDEX IF NOT EXISTS library_notifications_user ON library_notifications(user_id, created_at)`,
+    `CREATE TABLE IF NOT EXISTS library_follows (user_id TEXT NOT NULL REFERENCES library_users(id), kind TEXT NOT NULL, value TEXT NOT NULL, created_at TEXT NOT NULL, PRIMARY KEY(user_id, kind, value))`,
+    // Searches that found nothing, counted without saying who searched.
+    `CREATE TABLE IF NOT EXISTS library_search_misses (query TEXT PRIMARY KEY, count INTEGER NOT NULL, last_at TEXT NOT NULL)`,
   ]) await query(sql);
   // Columns added after the first release; existing libraries gain them on startup.
   const bookColumns = databaseUrl ? null : new Set((await query("SELECT name FROM pragma_table_info('library_books')")).map(row => row.name));
-  for (const [name, type] of [['cover_data', binary], ['cover_type', 'TEXT'], ['file_key', 'TEXT'], ['licence', 'TEXT']]) {
+  for (const [name, type] of [['cover_data', binary], ['cover_type', 'TEXT'], ['file_key', 'TEXT'], ['licence', 'TEXT'], ['series', 'TEXT'], ['series_index', 'REAL'], ['tags', 'TEXT']]) {
     if (databaseUrl) await query(`ALTER TABLE library_books ADD COLUMN IF NOT EXISTS ${name} ${type}`);
     else if (!bookColumns.has(name)) await query(`ALTER TABLE library_books ADD COLUMN ${name} ${type}`);
+  }
+  // The interface language and reading settings each employee chose.
+  const userColumns = databaseUrl ? null : new Set((await query("SELECT name FROM pragma_table_info('library_users')")).map(row => row.name));
+  for (const [name, type] of [['locale', 'TEXT'], ['reader_settings', 'TEXT']]) {
+    if (databaseUrl) await query(`ALTER TABLE library_users ADD COLUMN IF NOT EXISTS ${name} ${type}`);
+    else if (!userColumns.has(name)) await query(`ALTER TABLE library_users ADD COLUMN ${name} ${type}`);
   }
   return { query, transaction, close, kind: databaseUrl ? 'postgres' : 'sqlite' };
 }

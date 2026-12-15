@@ -1,10 +1,14 @@
 "use client";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { PDFDocumentProxy, RenderTask } from "pdfjs-dist";
 import type { BookEntry, SearchHit, SearchRunner, TocEntry } from "@/lib/catalog";
 import { highlightParts, pageScale, searchText, type PageFit } from "@/lib/reader-tools.mjs";
+import { DEFAULT_READER_SETTINGS, READER_FONT_STACKS, READER_LINE_HEIGHTS, READER_MARGINS, type ReaderSettings } from "@/lib/reader-settings.mjs";
+import { highlightSegments, paragraphOffsets, type Highlight } from "@/lib/highlights.mjs";
+import { moveRuler } from "./reading-ruler";
+import { useT } from "./i18n";
 export type PDFReady = {pages:number; toc:TocEntry[]; search:SearchRunner};
-type Props={book:BookEntry;page:number;zoom:number;fit:PageFit;view:"page"|"text";onReady:(data:PDFReady)=>void;onText:(text:string)=>void;onError:(message:string)=>void;text:string;activeText?:string;highlight?:string;onBusy:(busy:boolean)=>void;onViewed:(page:number,total:number)=>void};
+type Props={book:BookEntry;page:number;zoom:number;fit:PageFit;view:"page"|"text";onReady:(data:PDFReady)=>void;onText:(text:string)=>void;onError:(message:string)=>void;text:string;activeText?:string;highlight?:string;onBusy:(busy:boolean)=>void;onViewed:(page:number,total:number)=>void;settings?:ReaderSettings;highlights?:Highlight[];onSelect?:(selection:{page:number;start:number;end:number;text:string}|null)=>void;onHighlight?:(id:string)=>void};
 type TextContent=Awaited<ReturnType<Awaited<ReturnType<PDFDocumentProxy["getPage"]>>["getTextContent"]>>;
 type Loaded={book:BookEntry;pdf:PDFDocumentProxy;readText:(page:number)=>Promise<string>};
 
@@ -20,6 +24,14 @@ function pageTextReader(doc:PDFDocumentProxy){
   if(!text){text=doc.getPage(page).then(p=>p.getTextContent()).then(pageText);texts.set(page,text);text.catch(()=>texts.delete(page));}
   return text;
  };
+}
+
+/** Where a point in text view sits in the page's text, counted from the start of the page. */
+function textOffset(node:Node,offset:number){
+ const element=node instanceof Element?node:node.parentElement,paragraph=element?.closest<HTMLElement>("p[data-offset]");
+ if(!paragraph)return null;
+ const range=document.createRange();range.setStart(paragraph,0);range.setEnd(node,offset);
+ return Number(paragraph.dataset.offset)+range.toString().length;
 }
 
 function findSpoken(paragraphs:string[],spoken:string){
@@ -42,15 +54,35 @@ function pageSearch(doc:PDFDocumentProxy,readText:(page:number)=>Promise<string>
  };
 }
 
-export default function PDFReader({book,page,zoom,fit,view,onReady,onText,onError,text,activeText,highlight,onBusy,onViewed}:Props){
+export default function PDFReader({book,page,zoom,fit,view,onReady,onText,onError,text,activeText,highlight,onBusy,onViewed,settings=DEFAULT_READER_SETTINGS,highlights=[],onSelect,onHighlight}:Props){
+ const ruler=useRef<HTMLDivElement>(null),article=useRef<HTMLElement>(null),{t}=useT();
  const canvas=useRef<HTMLCanvasElement>(null),container=useRef<HTMLDivElement>(null),shown=useRef<{pdf:PDFDocumentProxy;page:number;view:string}|null>(null);
  const [loaded,setLoaded]=useState<Loaded|null>(null),[size,setSize]=useState({width:700,height:0});
  const current=loaded?.book===book?loaded:null,pdf=current?.pdf??null,readText=current?.readText;
  // Whole-page fitting depends on the frame height; width fitting ignores it.
  const fitHeight=fit==="page"?size.height:0;
- const paragraphs=useMemo(()=>text?text.split(/\n\s*\n/):[],[text]);
+ const placed=useMemo(()=>paragraphOffsets(text),[text]);
+ const pageHighlights=highlights.filter(item=>item.page===page&&item.end!==undefined);
+ // Selecting text in text view offers the highlight toolbar, placed by character offsets in the page's text.
+ function selected(){
+  const chosen=window.getSelection();
+  if(!chosen||chosen.isCollapsed||!chosen.rangeCount||!article.current?.contains(chosen.anchorNode)){onSelect?.(null);return;}
+  const range=chosen.getRangeAt(0),start=textOffset(range.startContainer,range.startOffset),end=textOffset(range.endContainer,range.endOffset);
+  if(start===null||end===null||end<=start)return;
+  const words=text.slice(start,end).replace(/\s+/g," ").trim();
+  if(words)onSelect?.({page,start,end:Math.min(end,start+1000),text:words.slice(0,1000)});
+ }
+ function marked(paragraph:string,offset:number){
+  const searched=(value:string,key:string)=>highlight?highlightParts(value,highlight).map((part,j)=>part.hit?<mark key={key+j}>{part.text}</mark>:<Fragment key={key+j}>{part.text}</Fragment>):value;
+  if(!pageHighlights.length)return searched(paragraph,"s");
+  return highlightSegments(paragraph,offset,pageHighlights).map((part,j):ReactNode=>part.highlight
+   ?<mark key={j} className={"reader-highlight highlight-"+part.highlight.color} role="button" tabIndex={0} title={part.highlight.note||undefined} onClick={()=>onHighlight?.(part.highlight!.id)} onKeyDown={event=>{if(event.key==="Enter"||event.key===" "){event.preventDefault();onHighlight?.(part.highlight!.id);}}}>{searched(part.text,j+"-")}</mark>
+   :<Fragment key={j}>{searched(part.text,j+"-")}</Fragment>);
+ }
+ const margins=READER_MARGINS[settings.margins];
+ const textStyle={fontSize:22*zoom,fontFamily:READER_FONT_STACKS[settings.font]||undefined,lineHeight:READER_LINE_HEIGHTS[settings.spacing],paddingInline:margins.text,textAlign:settings.justify?"justify" as const:undefined,hyphens:settings.justify?"auto" as const:undefined};
  // Narration follow-along: find the sentence being read so text view can mark it in place.
- const spokenAt=useMemo(()=>view==="text"&&activeText?findSpoken(paragraphs,activeText):null,[view,activeText,paragraphs]);
+ const spokenAt=useMemo(()=>view==="text"&&activeText?findSpoken(placed.map(item=>item.text),activeText):null,[view,activeText,placed]);
  useEffect(()=>{if(!spokenAt)return;const reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;container.current?.querySelector(".spoken-mark")?.scrollIntoView({block:"center",behavior:reduce?"auto":"smooth"});},[spokenAt]);
  useEffect(()=>{const el=container.current;if(!el)return;
   const measure=()=>{const style=getComputedStyle(el);
@@ -108,12 +140,13 @@ export default function PDFReader({book,page,zoom,fit,view,onReady,onText,onErro
   }catch(e){if(!cancelled&&!(e instanceof Error&&e.name==="RenderingCancelledException")){onError("Could not display this page. Try another page or reopen the book.");onBusy(false);}}})();
   return()=>{cancelled=true;render?.cancel();};
  },[pdf,readText,page,zoom,fit,size.width,fitHeight,view,onBusy,onText,onError,onViewed]);
- return <div ref={container} className={"document-stage "+(view==="text"?"text-stage":"fit-"+fit)} tabIndex={0} aria-label={"Book page "+page}>
-  {view==="page"?<canvas ref={canvas} aria-label={"Original PDF page "+page} role="img"/>:<article className="reading-text" style={{fontSize:22*zoom}}>{paragraphs.length?paragraphs.map((p,i)=>{
+ return <div ref={container} className={"document-stage "+(view==="text"?"text-stage":"fit-"+fit)} tabIndex={0} aria-label={t("Book page {page}",{page})}>
+  {view==="page"?<canvas ref={canvas} aria-label={t("Original PDF page {page}",{page})} role="img"/>:<article ref={article} className="reading-text" style={textStyle} onMouseUp={selected} onKeyUp={event=>{if(event.shiftKey)selected();}} onTouchEnd={()=>setTimeout(selected,0)} onPointerMove={event=>moveRuler(ruler.current,article.current,event.clientY)}>{placed.length?placed.map(({text:p,offset},i)=>{
    const spoken=spokenAt?.paragraph===i?spokenAt.match:null;
-   if(spoken)return <p key={i}>{p.slice(0,spoken.start)}<mark className="spoken-mark">{p.slice(spoken.start,spoken.end)}</mark>{p.slice(spoken.end)}</p>;
-   return <p key={i}>{highlight?highlightParts(p,highlight).map((part,j)=>part.hit?<mark key={j}>{part.text}</mark>:<Fragment key={j}>{part.text}</Fragment>):p}</p>;
-  }):<p>No readable text on this page. Use the original page view.</p>}</article>}
-  {activeText&&!spokenAt&&<div className="spoken-line" role="status"><span>READING NOW</span>{activeText}</div>}
+   if(spoken)return <p key={i} data-offset={offset}>{p.slice(0,spoken.start)}<mark className="spoken-mark">{p.slice(spoken.start,spoken.end)}</mark>{p.slice(spoken.end)}</p>;
+   return <p key={i} data-offset={offset}>{marked(p,offset)}</p>;
+  }):<p>{t("No readable text on this page. Use the original page view.")}</p>}</article>}
+  {view==="text"&&settings.ruler&&<div ref={ruler} className="reading-ruler" aria-hidden="true"/>}
+  {activeText&&!spokenAt&&<div className="spoken-line" role="status"><span>{t("READING NOW")}</span>{activeText}</div>}
  </div>;
 }

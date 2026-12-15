@@ -19,7 +19,11 @@ For development, `npm run dev` starts the frontend on 5180 and the API on 5181. 
 - Employee ID + PIN/passphrase sign-in, with administrator-provisioned accounts and self-service PIN changes.
 - Resume at the last PDF page or EPUB CFI position, including on another device using the same server. Open **My reading progress** from the library, reader or account panel for account totals, per-book progress, last-read dates and resume actions.
 - Favorites, a separate private read-later list, personal finish-by targets, completed books, up to 100 bookmarks per book, and private notes. Download notes and bookmarks as a Unicode text file.
-- Search titles, authors, descriptions and topics; filter by collection or personal shelf; sort by title, recently added, last read or reading progress; grid/list views. The progress dashboard also filters all account books, in-progress or completed books, read-later books, unfinished personal targets and past targets. Sort by last read, progress, title or target date.
+- Search titles, authors, descriptions and topics; filter by collection or personal shelf, or show only books with a free copy (**Available now**, shown when some books are lent); sort by title, recently added, last read, colleagues' rating (**Top rated**) or reading progress; grid/list views. Collections also appear as one scrolling row of shortcuts. The progress dashboard also filters all account books, in-progress or completed books, read-later books, unfinished personal targets and past targets. Sort by last read, progress, title or target date.
+- **Book pages.** Selecting a book's title opens its page: cover, collection, format, language, the colleagues' average rating, whether a copy is free, the employee's progress, the description, and rows of more books by the same author and in the same collection. *Read*, *Add to favorites* and *Read later* work from there too.
+- **Ratings and reviews.** Signed-in employees give a book 1 to 5 stars and can add a short review (up to 2,000 characters). Colleagues see reviews with the writer's first name and last initial, for example "Lena L."; a rating without text counts in the average but is not listed. Each employee has one review per book, which they can change or remove. Guests see averages on cards but not the reviews.
+- **Suggest a book.** *Suggest a book* at the foot of the shelf, or *Suggest "…"* when a search finds nothing, asks the library to buy a title. The employee adds an optional author, link and reason, and sees if the library already has a match. Their suggestions are listed with the library's status (Received, Being bought, In the library, Not this time) and reply; a notice on the shelf says when the library answers. Up to 10 open suggestions per employee; one still marked Received can be withdrawn.
+- **Yearly reading goal.** The chip beside the greeting sets how many books to finish this year (up to 365) and shows progress and pace. A book counts in the year it is marked completed.
 - Original PDF rendering, zoom, text view, contents, direct page jumps and EPUB pagination. A page scrubber above the page buttons jumps to any PDF page or EPUB position; its bubble previews the destination before you let go.
 - **Find in book** (Ctrl+F) searches the whole PDF or EPUB; **Whole page** fits a full PDF page on screen; swipe left or right to turn pages.
 - **Page colour** in Settings: Light, Sepia or Night. Night darkens pages and every reader control for low light (PDF pages are shown with inverted colours); the choice lasts for the visit.
@@ -70,7 +74,7 @@ Search bookmark names (and PDF page numbers), show only the current location, or
 
 ## Administration
 
-Sign in as an administrator and choose **Manage library**.
+Sign in as an administrator and choose **Manage library**. For a task-by-task walkthrough, see [the administrator guide](docs/ADMIN_GUIDE.md); for a one-page introduction to give employees, see [the employee quick-start](docs/EMPLOYEE_QUICK_START.md).
 
 - Select/drop up to 100 PDFs/EPUBs per batch, at most 50 MB each by default (`LIBRARY_MAX_FILE_MB`, up to 512). When the server has Calibre, MOBI, AZW and AZW3 books are accepted too and converted to EPUB on upload; without it, the upload explains how to convert them first. A progress meter and individual results show processed, successful, waiting and failed files. A failed file does not discard successful uploads. Cancel remaining uploads, remove unsuccessful files or retry the batch; completed files are skipped and identical contents are deduplicated.
 - Assign collection, author and language defaults to each batch. Edit title, author, collection, description, language and availability afterward.
@@ -78,6 +82,7 @@ Sign in as an administrator and choose **Manage library**.
   - Uploading needs the box confirming that Toyota owns the books, has a licence that allows sharing them with employees, or that they are out of copyright in India. An optional **Licence or source** note goes with it, for example "50-user licence from the publisher, invoice 1234".
   - The note can be changed in **Edit details**. It appears in the catalogue CSV export, and only administrators see it.
   - The activity log records the confirmation with each upload.
+- **Covers.** In **Edit details**, *Upload image* replaces a book's cover with a JPEG, PNG or WebP picture (up to 20 MB; it is shrunk to a small JPEG in the browser), *Use the book's own* takes it from the PDF's first page or the EPUB's cover, and *Remove* goes back to the designed placeholder.
 - Covers are created automatically for new uploads: the first page of a PDF, or the cover image inside an EPUB. They are made in the administrator's browser with the reader's own PDF/EPUB engines and stored as small JPEGs; an EPUB without a cover image keeps the designed placeholder. **Create missing covers** does the same for books already in the catalog. Covers are served only to signed-in employees, with long-lived cache headers; a cover that cannot load (for example offline) falls back to the placeholder.
 - Archive and restore books. Archiving hides a book and its download endpoint without deleting its file or employee reading records.
 - Search the catalog and combine availability, collection, format, language and metadata-quality filters. **Needs review** finds books missing a description or using an empty/General collection; the individual metadata filters isolate either case. Sort by title, recently added, reader count or collection. The overview shows total, available and archived books and the number of collections. Browse 25, 50 or 100 books per page; changing filters or page size returns to the first result page.
@@ -91,7 +96,7 @@ Sign in as an administrator and choose **Manage library**.
 
 ### Content management
 
-The same window has four more tabs for running the library day to day:
+The same window has more tabs for running the library day to day (Lending has its own section below):
 
 - **Home page.**
   - A welcome line under the greeting.
@@ -102,11 +107,15 @@ The same window has four more tabs for running the library day to day:
   - Set the order collections appear in the filter and as shortcuts on the shelf.
   - Add a short description, shown when an employee chooses that collection.
   - Rename a collection, which moves all its books. Renaming onto an existing name merges the two.
+- **Feedback.**
+  - **Suggestions** from employees, newest first, with how many people asked for the same title. *Answer* sets the status, adds a reply the employee sees on their shelf, and, once the book is in the library, links it so they can open it from the notice. Choosing a book sets the status to *In the library*.
+  - **Reviews** written by employees, filterable by low ratings or hidden reviews. *Hide* removes a review that breaks company policy from colleagues' view and from the average; its author still sees it. *Show* restores it.
+  - Buy only books Toyota may lend or share, and record the licence when you add them.
 - **Insights.**
   - Reading across the library for the last 7, 30 or 90 days: active readers, hours read, books started and finished, accounts that have not started a book, minutes read each day, the most-read books, and reading by collection.
   - Figures are totals only. The report never shows what an individual employee reads.
 - **Activity log.**
-  - Every administrator change, with who made it and when: books added, edited, archived, restored or given a cover; accounts added, paused, restored or given a new PIN; home page saves and collection renames.
+  - Every administrator change, with who made it and when: books added, edited, archived, restored, given a cover or with the cover removed; accounts added, paused, restored or given a new PIN; home page saves and collection renames; lending changes and lending rules; reviews hidden or shown; suggestions answered. *Reviews and suggestions* filters to the last two.
   - Entries are kept for a year.
 
 CSV example (replace the example PINs before using):
@@ -125,9 +134,10 @@ Some books have a limited number of copies: e-books Toyota has licensed for lend
 
 - A lendable book shows how many copies are free on its card, for example "1 of 3 copies available" or "Printed · All on loan · 2 waiting". Opening it shows a lending window instead of the reader.
 - **E-books.** *Borrow* opens the book for the loan period (for example 14 days). It returns itself on the due date, and it can be returned early. When every copy is out, *Join waiting list* keeps your place; the book is lent to you automatically when a copy comes back, and a notice appears at the top of the library.
-- **Printed books.** *Request a copy* sets a copy aside at the location shown for 3 days. Collect it from the desk, where it is checked out to you, and return it there. If every copy is out, join the waiting list and the next free copy is set aside for you.
-- *Renew* extends a loan by another loan period, up to twice, as long as nobody is waiting. Waiting places and uncollected copies can be cancelled.
-- Each employee can have 5 books on loan or set aside, and be on 5 waiting lists. *My loans* lists them with due dates.
+- **Printed books.** *Request a copy* sets a copy aside at the location shown for 3 days (or as the library sets). Collect it from the desk, where it is checked out to you, and return it there. If every copy is out, join the waiting list and the next free copy is set aside for you.
+- *Renew* extends a loan by another loan period, up to twice by default, as long as nobody is waiting. Waiting places and uncollected copies can be cancelled.
+- By default each employee can have 5 books on loan or set aside, and be on 5 waiting lists. *My loans* lists them with due dates, and **Borrowing history** below lists the last 100 returned, expired or cancelled loans with *Borrow again*.
+- **Reminders.** A notice at the top of the library says when a loan is due within 2 days, is overdue, or a set-aside copy must be collected within a day, with *Renew* or *Read now*. Dismissing a reminder hides it on that device until the next one.
 - Lent e-books cannot be saved offline: the server sends the file only to the current borrower.
 
 **For administrators** (Manage library → Lending)
@@ -135,7 +145,8 @@ Some books have a limited number of copies: e-books Toyota has licensed for lend
 - **Lend an uploaded book**: choose a PDF or EPUB you uploaded, set the number of copies and the loan period, and record the licence or source. From then on only borrowers (and administrators) can open it. *Stop lending* makes it free to read again and ends its loans.
 - **Add a printed book**: a catalogue entry with no file, with title, author, collection, number of copies, loan period and where the copies are kept.
 - **Loans and requests**: copies set aside for collection (*Check out*), printed copies on loan (*Check in*), overdue loans and waiting lists, searchable by book or employee. *Lend at the desk* lends a free copy straight to an employee ID.
-- Every lending change, checkout and check-in is recorded in the activity log.
+- **Lending rules** apply to every employee: loans per employee (1–50, default 5), waiting lists per employee (1–50, default 5), renewals per loan (0–10, default 2) and days to collect a printed copy (1–14, default 3). Changes apply to new requests and renewals; existing loans keep their dates.
+- Every lending change, rule change, checkout and check-in is recorded in the activity log.
 - Only lend books Toyota may lend: copies it owns, or e-books whose licence allows lending to its employees. Record the licence with each title.
 
 ## Built-in books
@@ -212,6 +223,6 @@ npx playwright install chromium --only-shell
 npm run test:browser
 ```
 
-To run the browser checks with an installed Edge or Chrome instead of downloading Chromium, set `PLAYWRIGHT_CHANNEL` first, for example `$env:PLAYWRIGHT_CHANNEL="msedge"; npm run test:browser`. GitHub Actions runs the server tests, type check and lint on every push and pull request.
+To run the browser checks with an installed Edge or Chrome instead of downloading Chromium, set `PLAYWRIGHT_CHANNEL` first, for example `$env:PLAYWRIGHT_CHANNEL="msedge"; npm run test:browser`. GitHub Actions runs the server tests, type check and lint on every push and pull request, and a second job builds the app and runs the browser checks in Chromium; their screenshots are kept for 7 days as the `browser-screenshots` artifact.
 
-Server checks use isolated temporary data. Static-file checks cover cache headers, ETag revalidation, Brotli/gzip compression, byte ranges, the not-found page and path traversal. Reader checks cover whole-page scaling, swipe detection and case/whitespace-insensitive search in English, Japanese and Kannada. Progress and catalog checks cover unique-page accounting, retained account records, personal target validation and backward compatibility, filtering, pagination, selection limits, and Unicode CSV/text output. Browser checks use an in-memory database and synthetic PDF/EPUB books; they verify upload/login/progress/offline workflows, whole-page fitting, swipe page turns, PDF and EPUB search, and the one-row phone toolbar, and save screenshots in the ignored `outputs/employee-library` folder. Layout checks cover 1920×1080, 1366×768, 1280×720, portrait and mobile. Build the Render frontend before browser checks.
+Server checks use isolated temporary data. Static-file checks cover cache headers, ETag revalidation, Brotli/gzip compression, byte ranges, the not-found page and path traversal. Reader checks cover whole-page scaling, swipe detection and case/whitespace-insensitive search in English, Japanese and Kannada. Progress and catalog checks cover unique-page accounting, retained account records, personal target validation and backward compatibility, filtering, pagination, selection limits, and Unicode CSV/text output. Browser checks use an in-memory database and synthetic PDF/EPUB books; they verify upload/login/progress/offline workflows, rating a book and suggesting one, whole-page fitting, swipe page turns, PDF and EPUB search, and the one-row phone toolbar, and save screenshots in the ignored `outputs/employee-library` folder. Layout checks cover 1920×1080, 1366×768, 1280×720, portrait and mobile. Build the Render frontend before browser checks.

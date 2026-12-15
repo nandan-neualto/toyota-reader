@@ -1,0 +1,11 @@
+type Record_ = { activity?: Record<string, number>; completed?: boolean; started?: boolean; completedAt?: string; [key: string]: unknown };
+type Book = { category?: string } | undefined;
+export type ReadingStats = { year: number; finishedByMonth: number[]; finishedThisYear: number; finishedAllTime: number; started: number; weeks: { start: string; seconds: number }[]; collections: { name: string; seconds: number; other?: boolean }[]; totalSeconds: number; streak: number; longest: number };
+export type YearInReview = { year: number; finished: string[]; totalSeconds: number; activeDays: number; busiestMonth: number; busiestSeconds: number; topCollection: string | null; longestStreak: number; favourite: { bookId: string; rating: number } | null; ratings: number; reviewsWritten: number; badges: string[] };
+export type OwnReview = { bookId: string; title?: string; rating: number; review: string; hidden?: boolean; createdAt: string; updatedAt: string };
+export declare function secondsRead(record: Record_ | undefined, prefix?: string): number;
+export declare function finishedDay(record: Record_ | undefined): string;
+export declare function timeLeft(record: Record_ | undefined, format: 'pdf' | 'epub', records?: Record<string, Record_>, fallbackTotal?: number): number | null;
+export declare function readingStats(records?: Record<string, Record_>, bookOf?: (id: string) => Book, today?: string): ReadingStats;
+export declare function reviewYear(today?: string): number | null;
+export declare function yearInReview(input: { records?: Record<string, Record_>; bookOf?: (id: string) => Book; reviews?: OwnReview[]; badges?: { id: string; earnedAt: string }[]; year: number }): YearInReview;

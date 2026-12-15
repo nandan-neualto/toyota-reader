@@ -1,0 +1,14 @@
+export declare const NEW_ARRIVAL_DAYS: number;
+export declare const POPULAR_DAYS: number;
+export declare const POPULAR_MIN_READERS: number;
+export declare const CO_READERS_MIN: number;
+export declare const TOP_RATED_MIN: number;
+export declare const ROW_SIZE: number;
+type DiscoveryBook = { id: string; title: string; addedAt?: string; personal?: boolean; rating?: { average: number; count: number } };
+type ReadingRow = { userId: string; bookId: string; record: { started?: boolean; completed?: boolean; activity?: Record<string, number>; lastReadAt?: string | null; completedAt?: string; updatedAt?: string } | null };
+export declare function newArrivals<T extends DiscoveryBook>(books: T[], today: string, options?: { days?: number; limit?: number }): T[];
+export declare function topRated<T extends DiscoveryBook>(books: T[], options?: { minRatings?: number; limit?: number }): T[];
+export declare function popularBooks(rows: ReadingRow[], today: string, options?: { days?: number; minReaders?: number; limit?: number }): { id: string; readers: number }[];
+export declare function becauseYouRead(rows: ReadingRow[], userId: string, options?: { minShared?: number; limit?: number }): { basis: string; ids: string[] } | null;
+export declare function cleanSearchMiss(query: unknown): string | null;
+export declare function surprise<T extends { id: string }>(books: T[], records?: Record<string, { started?: boolean; completed?: boolean } | undefined>, random?: () => number): T | null;

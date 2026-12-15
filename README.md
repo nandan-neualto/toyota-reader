@@ -1,6 +1,6 @@
 # Toyota Employee Library
 
-A touchscreen PDF/EPUB library with employee ID + PIN sign-in, account progress, private notes, bookmarks, favorites, a read-later list, personal reading targets and a shared catalog. Administrators can upload books in batches, organize the catalog and manage employee access. See [EMPLOYEE_LIBRARY.md](EMPLOYEE_LIBRARY.md) for setup, account management, offline behavior and production storage.
+A touchscreen PDF/EPUB library with employee ID + PIN sign-in, account progress, private notes, bookmarks, favorites, a read-later list, personal reading targets, a yearly reading goal, book pages with colleagues' ratings and reviews, book suggestions, lending and a shared catalog. Administrators can upload books in batches, organize the catalog and manage employee access. See [EMPLOYEE_LIBRARY.md](EMPLOYEE_LIBRARY.md) for setup, account management, offline behavior and production storage. Employees can start with the [quick start](docs/EMPLOYEE_QUICK_START.md); administrators have a [day-to-day guide](docs/ADMIN_GUIDE.md).
 
 Built with React and TypeScript for reading and listening on museum kiosks, desktop browsers and mobile screens.
 

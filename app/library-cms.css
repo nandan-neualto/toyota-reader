@@ -107,8 +107,20 @@
 .staff-pick-placeholder { display: grid; place-items: center; background: var(--secondary); color: var(--muted-foreground); }
 .staff-pick-title { margin-top: 6px; font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .staff-pick small { font-size: 12px; color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.collection-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 30px; }
-.collection-chips button { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: inherit; cursor: pointer; }
+/* Collection shortcuts: one row that scrolls sideways, fading at an edge with more beyond it. */
+.collection-row { position: relative; margin-bottom: 30px; }
+.collection-chips { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; padding: 3px 2px 6px; scrollbar-width: none; scroll-padding-inline: 48px; }
+.collection-chips::-webkit-scrollbar { display: none; }
+.collection-row.can-go-on .collection-chips { mask-image: linear-gradient(to right, #000 calc(100% - 72px), transparent); }
+.collection-row.can-go-back .collection-chips { mask-image: linear-gradient(to left, #000 calc(100% - 72px), transparent); }
+.collection-row.can-go-back.can-go-on .collection-chips { mask-image: linear-gradient(to right, transparent, #000 72px, #000 calc(100% - 72px), transparent); }
+.collection-scroll { position: absolute; top: 50%; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; margin-top: -19px; border: 1px solid var(--border); border-radius: 50%; background: #fff; color: inherit; box-shadow: 0 2px 8px rgba(20, 24, 40, .12); cursor: pointer; }
+.collection-scroll[hidden] { display: none; }
+.collection-scroll:hover { border-color: var(--brand-primary); color: var(--brand-deep); }
+.collection-scroll.is-back { left: 0; }
+.collection-scroll.is-on { right: 0; }
+@media (hover: none) { .collection-scroll { display: none; } }
+.collection-chips button { flex-shrink: 0; white-space: nowrap; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border: 1px solid var(--border); border-radius: 999px; background: #fff; font: inherit; font-size: 14px; font-weight: 500; color: inherit; cursor: pointer; }
 .collection-chips button:hover { border-color: var(--brand-primary); color: var(--brand-deep); }
 .collection-chips button:focus-visible { outline: 3px solid var(--brand-primary); outline-offset: 2px; }
 .collection-chips span { font-size: 12px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
@@ -123,13 +135,22 @@
   .cms-fields { grid-template-columns: 1fr; }
   .cms-savebar { flex-wrap: wrap; }
   .cms-savebar-status { flex-basis: 100%; }
-  .collection-chips { flex-wrap: nowrap; overflow-x: auto; margin-right: -18px; padding: 2px 18px 8px 2px; scrollbar-width: none; }
-  .collection-chips::-webkit-scrollbar { display: none; }
-  .collection-chips button { flex-shrink: 0; white-space: nowrap; }
+  .collection-row { margin-right: -18px; }
+  .collection-chips { padding-right: 18px; }
   .staff-picks-row { grid-auto-columns: 112px; }
   .staff-pick img, .staff-pick-placeholder { width: 112px; }
 }
 @media (prefers-reduced-motion: reduce) { .staff-pick img { transition: none; } .staff-pick:hover img { transform: none; } }
+
+/* Placeholder books while the list loads */
+.catalog-skeleton .catalog-book { pointer-events: none; }
+.skeleton-cover, .skeleton-line { display: block; border-radius: 10px; background: linear-gradient(90deg, #eceef4 0%, #f6f7fb 50%, #eceef4 100%); background-size: 200% 100%; animation: skeleton-shimmer 1.4s ease-in-out infinite; }
+.skeleton-cover { width: 100%; aspect-ratio: 3 / 4; }
+.skeleton-line { height: 12px; margin-top: 10px; width: 85%; border-radius: 6px; }
+.skeleton-line.is-short { width: 55%; }
+.catalog-list .skeleton-cover { width: 64px; flex-shrink: 0; }
+@keyframes skeleton-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton-cover, .skeleton-line { animation: none; } }
 
 /* Upload: why Toyota may share the books */
 .upload-rights { display: grid; gap: 10px; margin: 4px 0 12px; }
@@ -137,3 +158,16 @@
 .upload-rights input:not([type="checkbox"]) { min-height: 42px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 9px; font: inherit; font-size: 14px; }
 .upload-rights .upload-rights-check { display: flex; align-items: flex-start; gap: 10px; font-weight: 500; font-size: 14px; line-height: 1.4; }
 .upload-rights .upload-rights-check input { width: 18px; height: 18px; margin-top: 1px; flex-shrink: 0; }
+
+/* One book's cover in Edit book details */
+.cover-editor { display: flex; gap: 16px; align-items: flex-start; margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #fafbfd; }
+.cover-editor > img, .cover-editor-placeholder { width: 72px; aspect-ratio: 3 / 4; flex-shrink: 0; border-radius: 6px; object-fit: cover; box-shadow: 0 4px 12px rgba(20, 24, 40, .12); }
+.cover-editor-placeholder { display: grid; place-items: center; background: var(--secondary); color: var(--muted-foreground); }
+.cover-editor h3 { font-size: 14px; font-weight: 600; margin: 0 0 4px; }
+.cover-editor p { font-size: 12px; line-height: 1.6; color: #6d8090; margin: 0; }
+.cover-editor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.cover-editor-actions .toolbar-button { font-size: 12px; min-height: 40px; padding: 6px 12px; }
+.library-edit .cover-editor-actions label.toolbar-button { flex-direction: row; align-items: center; gap: 6px; cursor: pointer; font-weight: 500; color: inherit; }
+.cover-editor-actions label.is-disabled { opacity: .5; cursor: not-allowed; }
+.cover-editor-actions label:focus-within { outline: 3px solid var(--brand-primary); outline-offset: 3px; }
+.cover-editor .cover-editor-notice { margin-top: 8px; color: #2c7458; }

@@ -58,5 +58,31 @@ test('account coverage stays private, compatible and persistent through catalogu
    assert.equal((await request('/api/books/'+book.id+'/file',{cookie:alice})).status,404);
    const other=(await request('/api/profile',{cookie:bob})).data;assert.deepEqual(other.records,{});assert.deepEqual(other.books,[]);
   });
+  await t.test('highlights save with the record and invalid ones are refused',async()=>{
+   const highlight={id:'note-1',page:4,start:0,end:12,text:'Opening line',color:'pink',note:'Remember',createdAt:'2026-12-10T08:00:00.000Z'};
+   const current=(await request('/api/profile',{cookie:alice})).data.records[book.id];
+   const saved=await request('/api/reading/'+book.id,{method:'PUT',cookie:alice,body:{expectedVersion:current.version,mutationId:'highlight-save',record:{...current,highlights:[highlight]}}});
+   assert.equal(saved.status,200);assert.deepEqual(saved.data.record.highlights,[highlight]);
+   const bad=await request('/api/reading/'+book.id,{method:'PUT',cookie:alice,body:{expectedVersion:saved.data.record.version,mutationId:'highlight-bad',record:{...current,highlights:[{...highlight,color:'red'}]}}});
+   assert.equal(bad.status,400);assert.match(bad.data.error,/yellow, green, blue or pink/);
+   assert.equal((await request('/api/profile',{cookie:alice})).data.records[book.id].highlights[0].note,'Remember');
+   assert.deepEqual((await request('/api/profile',{cookie:bob})).data.records,{});
+  });
+  await t.test('own ratings and the data download hold only the caller\'s data',async()=>{
+   const activeId='my-life-and-work';
+   assert.equal((await request('/api/books/'+activeId+'/review',{method:'PUT',cookie:alice,body:{rating:4,review:'Useful'}})).status,200);
+   const mine=(await request('/api/me/reviews',{cookie:alice})).data.reviews;
+   assert.equal(mine.length,1);assert.equal(mine[0].bookId,activeId);assert.equal(mine[0].rating,4);
+   assert.deepEqual((await request('/api/me/reviews',{cookie:bob})).data.reviews,[]);
+   const data=(await request('/api/me/export',{cookie:alice})).data;
+   assert.equal(data.employee.employeeId,'PROGRESS-A');
+   assert.ok(data.reading.some(item=>item.bookId===book.id&&item.highlights?.[0]?.note==='Remember'));
+   assert.equal(data.reviews.length,1);
+   for(const key of ['goals','suggestions','lists','follows','loans','notices'])assert.ok(Array.isArray(data[key]),key);
+   const other=(await request('/api/me/export',{cookie:bob})).data;
+   assert.equal(other.employee.employeeId,'PROGRESS-B');assert.deepEqual(other.reading,[]);assert.deepEqual(other.reviews,[]);
+   assert.ok(!JSON.stringify(other).includes('Remember'));
+   assert.equal((await request('/api/me/export')).status,401);
+  });
  }finally{await app.close();}
 });

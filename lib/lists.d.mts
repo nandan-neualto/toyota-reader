@@ -1,0 +1,5 @@
+export declare const LIST_LIMITS: { lists: number; books: number; paths: number; pathBooks: number; title: number; description: number };
+export type BookList = { id: string; kind: 'personal' | 'path'; title: string; description: string; bookIds: string[]; shared?: boolean; published?: boolean; featured?: boolean; owner?: string; mine?: boolean; createdAt: string; updatedAt: string; totals?: { started: number; finished: number } };
+export declare function cleanList(input: unknown, kind?: 'personal' | 'path'): { title: string; description: string; bookIds: string[]; shared?: boolean; published?: boolean; featured?: boolean };
+export declare function pathProgress(bookIds: string[], records?: Record<string, { completed?: boolean } | undefined>): { finished: number; total: number; next: string | null; percent: number; done: boolean };
+export declare function pathTotals(bookIds: string[], rows: { userId: string; bookId: string; record: { started?: boolean; completed?: boolean } | null }[]): { started: number; finished: number };

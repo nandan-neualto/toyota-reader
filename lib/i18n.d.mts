@@ -1,0 +1,18 @@
+export type Locale = 'en' | 'hi' | 'kn';
+export type Dictionary = Record<string, string | Partial<Record<'zero' | 'one' | 'two' | 'few' | 'many' | 'other', string>>>;
+export type MessageVars = Record<string, string | number>;
+export declare const LOCALES: Locale[];
+export declare const LOCALE_NAMES: Record<Locale, string>;
+export declare const INTL_LOCALES: Record<Locale, string>;
+export declare function msg<T extends string>(text: T): T;
+export declare function isLocale(value: unknown): value is Locale;
+export declare function cleanLocale(value: unknown): Locale;
+export declare function preferredLocale(languages?: readonly string[]): Locale;
+export declare function pluralCategory(locale: Locale, count: number): string;
+export declare function placeholders(text: string): string[];
+export declare function fill(template: string, vars?: MessageVars, locale?: Locale): string;
+export declare function formatNumber(value: number, locale?: Locale): string;
+export declare function formatDate(value: string | Date, locale?: Locale, options?: Intl.DateTimeFormatOptions): string;
+export declare function translate(dictionary: Dictionary | undefined, locale: Locale, key: string, vars?: MessageVars): string;
+export declare function translatePlural(dictionary: Dictionary | undefined, locale: Locale, count: number, one: string, other: string, vars?: MessageVars): string;
+export declare function checkDictionary(catalogue: Dictionary, dictionary: Dictionary): { missing: string[]; mismatched: string[]; extra: string[] };
